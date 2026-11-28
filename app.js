@@ -290,20 +290,38 @@ function isUserAdmin(sessionObj) {
 }
 
 function getKelasDiampuGuru(sessionObj) {
-  const s = sessionObj || window.userSession || userSession || {};
-  const detail = normalisasiDetailAmpuan(s);
-  const dariDetail = Object.values(detail).flat();
-  const dariField = Array.isArray(s.kelasDiampu)
-    ? s.kelasDiampu
-    : (typeof s.kelasDiampu === "string" ? s.kelasDiampu.split(",") : []);
+  const globalSession = typeof userSession !== "undefined" ? userSession : null;
+  const s = sessionObj || window.userSession || globalSession || {};
 
-  const gabungan = [...dariField, ...dariDetail]
-    .map((k) => String(k || "").trim())
-    .filter(Boolean);
+  const detailRaw =
+    typeof normalisasiDetailAmpuan === "function"
+      ? normalisasiDetailAmpuan(s)
+      : (s.detailAmpuan || s.detail || {});
+  const dariDetail = Array.isArray(detailRaw)
+    ? detailRaw.flat(Infinity)
+    : Object.values(detailRaw || {}).flat(Infinity);
 
-  return Array.from(new Set(gabungan));
+  const kandidatField = [
+    s.kelasDiampu,
+    s.kelasAmpu,
+    s.targetKelas,
+    s.kelasTarget
+  ];
+
+  const dariField = kandidatField.flatMap((val) => {
+    if (Array.isArray(val)) return val;
+    if (typeof val === "string") return val.split(",");
+    return [];
+  });
+
+  return Array.from(
+    new Set(
+      [...dariDetail, ...dariField]
+        .map((k) => String(k || "").trim())
+        .filter(Boolean)
+    )
+  );
 }
-
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
   const cleanKelas = String(namaKelas || "").trim();
   if (!cleanKelas) return false;
