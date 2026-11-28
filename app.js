@@ -20,8 +20,12 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// [GANTI PER REPO / PER TINGKAT UJIAN]
-const APP_IDENTITY = "CBT SMAN 1 TARAJU - KELAS X";
+// ===================================================
+// [KONFIGURASI PER REPO / PER TINGKAT UJIAN]
+// Ganti TINGKAT_AKTIF ("X", "XI", atau "XII") dan firebaseConfig sesuai repo
+// ===================================================
+const TINGKAT_AKTIF = "X"; // Ubah ke "XI" untuk repo Kelas XI, atau "XII" untuk repo Kelas XII
+const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
 const firebaseConfig = {
   apiKey: "AIzaSyB8mf6lZYScBAm9AxuiyNvOfVNbgg8XUM4",
   authDomain: "cbtsmantarx.firebaseapp.com",
@@ -317,16 +321,7 @@ window.getKelasDiampuGuru = function getKelasDiampuGuru(sessionObj) {
   );
 };
 
-console.log(
-  getKelasDiampuGuru({
-    kelasDiampu: "X.07, X.08 ",
-    detailAmpuan: { Matematika: ["X.07", "X.09"] }
-  })
-);
-const ROMBEL_KELAS_X = [
-  "X.01", "X.02", "X.03", "X.04", "X.05", "X.06",
-  "X.07", "X.08", "X.09", "X.10", "X.11", "X.12"
-];
+const ROMBEL_DEFAULT = Array.from({ length: 12 }, (_, idx) => `${TINGKAT_AKTIF}.${String(idx + 1).padStart(2, "0")}`);
 
 function normRombel(val) {
   return String(val || "")
@@ -341,7 +336,12 @@ function getDaftarKelasFilterGuru(sessionObj) {
     ? getKelasDiampuGuru(sessionObj)
     : [];
   const ternormal = Array.from(new Set(mentah.map(normRombel).filter(Boolean)));
-  return ternormal.length ? ternormal : ROMBEL_KELAS_X;
+  if (ternormal.length) return ternormal;
+
+  const masterKelas = Array.isArray(window.daftarKelas) && window.daftarKelas.length > 0
+    ? window.daftarKelas.map((k) => normRombel(k.nama)).filter(Boolean)
+    : [];
+  return masterKelas.length ? Array.from(new Set(masterKelas)) : ROMBEL_DEFAULT.map(normRombel);
 }
 
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
@@ -589,12 +589,14 @@ function apakahUjianSesuaiHakGuru(u, session) {
     const matchedMapelKey = mapelKeys.find(mk => mk.toLowerCase().trim() === mapelUjian);
     const kelasUntukMapel = matchedMapelKey ? detail[matchedMapelKey] : [];
     if (kelasUntukMapel && kelasUntukMapel.length > 0) {
-      return targetKelas.includes("Semua") || targetKelas.some(k => kelasUntukMapel.includes(k));
+      const normSet = new Set(kelasUntukMapel.map(normRombel));
+      return targetKelas.some(k => k.toLowerCase() === "semua") || targetKelas.some(k => normSet.has(normRombel(k)));
     }
   }
 
   if (kelasDiampuArray.length > 0) {
-    return targetKelas.includes("Semua") || targetKelas.some(k => kelasDiampuArray.includes(k));
+    const normSet = new Set(kelasDiampuArray.map(normRombel));
+    return targetKelas.some(k => k.toLowerCase() === "semua") || targetKelas.some(k => normSet.has(normRombel(k)));
   }
 
   return false;
@@ -751,11 +753,11 @@ function terapkanFilterHasilUjian(rawList) {
         const matchedMapelKey = mapelKeys.find(mk => mk.toLowerCase().trim() === mapelHasil);
         const kelasUntukMapel = matchedMapelKey ? detail[matchedMapelKey] : [];
         if (kelasUntukMapel && kelasUntukMapel.length > 0) {
-          return kelasUntukMapel.includes(kelasSiswa) || kelasUntukMapel.some(k => k.toLowerCase() === kelasSiswaLower);
+          return kelasUntukMapel.some(k => normRombel(k) === normRombel(kelasSiswa));
         }
       }
 
-      return kelasDiampu.length > 0 && kelasDiampu.some(k => k.toLowerCase().trim() === kelasSiswaLower);
+      return kelasDiampu.length > 0 && kelasDiampu.some(k => normRombel(k) === normRombel(kelasSiswa));
     });
   }
 
@@ -1290,10 +1292,14 @@ function updateAllClassDropdowns() {
   const isGuru = session && session.role === "guru";
   const kelasDiampuGuru = getKelasDiampuGuru(session);
 
-  let kelasTampil = daftarKelas;
+  const sumberMasterKelas = Array.isArray(daftarKelas) && daftarKelas.length > 0
+    ? daftarKelas
+    : ROMBEL_DEFAULT.map((nama, idx) => ({ id: `def_${idx}`, nama }));
+
+  let kelasTampil = sumberMasterKelas;
   if (isGuru) {
-    const allowedSet = new Set(kelasDiampuGuru.map(k => k.toLowerCase()));
-    const dariMaster = daftarKelas.filter(k => allowedSet.has(String(k.nama || "").trim().toLowerCase()));
+    const allowedSet = new Set(kelasDiampuGuru.map(k => normRombel(k)));
+    const dariMaster = sumberMasterKelas.filter(k => allowedSet.has(normRombel(k.nama)));
     kelasTampil = dariMaster.length > 0
       ? dariMaster
       : kelasDiampuGuru.map((nama, idx) => ({ id: `ampu_${idx}`, nama }));
@@ -2328,10 +2334,10 @@ window.filterRekapNilai = () => {
   const ujianSelected = document.getElementById("selectFilterUjian")?.value || "";
 
   const filteredHasil = hasilUjian.filter(h => {
-    const kelasSiswa = (h.kelas || "").toLowerCase().trim();
+    const kelasSiswa = normRombel(h.kelas);
     const ujianId = h.ujianId || h.kodeUjian || "";
 
-    const matchKelas = kelasSelected ? (kelasSiswa === kelasSelected) : true;
+    const matchKelas = kelasSelected ? (kelasSiswa === normRombel(kelasSelected)) : true;
     const matchUjian = ujianSelected ? (ujianId === ujianSelected) : true;
 
     return matchKelas && matchUjian;
@@ -2615,8 +2621,8 @@ window.downloadTemplateSoal = () => {
 
 window.downloadTemplateSiswa = () => {
   const data = [
-    { NISN: "0081234561", NAMA: "Ahmad Rizky", KELAS: "X.01" },
-    { NISN: "0081234562", NAMA: "Siti Nurhaliza", KELAS: "XI.01" }
+    { NISN: "0081234561", NAMA: "Ahmad Rizky", KELAS: `${TINGKAT_AKTIF}.01` },
+    { NISN: "0081234562", NAMA: "Siti Nurhaliza", KELAS: `${TINGKAT_AKTIF}.02` }
   ];
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();
@@ -3514,8 +3520,8 @@ window.loadDataMonitoring = async (forceReload = false) => {
 
   const listPeserta = rawPeserta.filter((s) => {
     if (isGuru && kelasAmpuanMapelIni.length > 0) {
-      const kelasPeserta = String(s.kelas || "").trim().toLowerCase();
-      return kelasAmpuanMapelIni.some(k => String(k).trim().toLowerCase() === kelasPeserta);
+      const kelasPeserta = normRombel(s.kelas);
+      return kelasAmpuanMapelIni.some(k => normRombel(k) === kelasPeserta);
     }
     return true;
   });
@@ -3943,3 +3949,8 @@ window.picuImportJsonMenu = function (koleksiTarget) {
   document.body.appendChild(inputFile);
   inputFile.click();
 };
+
+window.normRombel = normRombel;
+window.getDaftarKelasFilterGuru = getDaftarKelasFilterGuru;
+window.isKelasDiizinkanUntukUser = isKelasDiizinkanUntukUser;
+window.updateAllClassDropdowns = updateAllClassDropdowns;
