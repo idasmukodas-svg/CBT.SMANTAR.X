@@ -323,18 +323,43 @@ console.log(
     detailAmpuan: { Matematika: ["X.07", "X.09"] }
   })
 );
+const ROMBEL_KELAS_X = [
+  "X.01", "X.02", "X.03", "X.04", "X.05", "X.06",
+  "X.07", "X.08", "X.09", "X.10", "X.11", "X.12"
+];
+
+function normRombel(val) {
+  return String(val || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s\-_]+/g, ".")
+    .replace(/^([A-Z]+)\.?0+(\d+)$/, "$1.$2");
+}
+
+function getDaftarKelasFilterGuru(sessionObj) {
+  const mentah = typeof getKelasDiampuGuru === "function"
+    ? getKelasDiampuGuru(sessionObj)
+    : [];
+  const ternormal = Array.from(new Set(mentah.map(normRombel).filter(Boolean)));
+  return ternormal.length ? ternormal : ROMBEL_KELAS_X;
+}
 
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
-  const cleanKelas = String(namaKelas || "").trim();
-  if (!cleanKelas) return false;
-  if (isUserAdmin(sessionObj)) return true;
+  const kelasNorm = typeof normRombel === "function"
+    ? normRombel(namaKelas)
+    : String(namaKelas || "").trim();
+  if (!kelasNorm) return false;
+  if (typeof isUserAdmin === "function" && isUserAdmin(sessionObj)) return true;
 
-  const allowed = getKelasDiampuGuru(sessionObj).map((k) => k.toLowerCase());
-  return allowed.includes(cleanKelas.toLowerCase());
+  const allowed = getDaftarKelasFilterGuru(sessionObj).map((k) => String(k).toLowerCase());
+  return allowed.includes(kelasNorm.toLowerCase());
 }
 
 function getStatusPesertaDocId(ujianId, nisn) {
-  return `${sanitizeFirestoreId(ujianId)}__${sanitizeFirestoreId(nisn)}`;
+  const cleanId = typeof sanitizeFirestoreId === "function"
+    ? sanitizeFirestoreId
+    : (v) => String(v || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `${cleanId(ujianId)}__${cleanId(nisn)}`;
 }
 
 function formatWaktuRekap(raw) {
@@ -385,7 +410,6 @@ function normalisasiArraySoal(rawSoal) {
 
   return JSON.parse(JSON.stringify(hasil));
 }
-
 async function ambilSoalFirestore(kodeUjian = "ujian_1") {
   const cleanId = sanitizeFirestoreId(kodeUjian);
   const cacheKey = `cbt_soal_${cleanId}`;
