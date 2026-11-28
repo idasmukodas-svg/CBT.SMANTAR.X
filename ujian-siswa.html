@@ -284,6 +284,18 @@ import {
 
     const TINGKAT_AKTIF = "X"; // Ubah ke "XI" atau "XII" saat kloning ke repo tingkat lain
     const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+          
+      const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const firestoreDb = getFirestore(app);
+      window.firestoreDb = firestoreDb;
+    
+    let siswaAktif = null;
+    let ujianAktif = null;
+    let daftarSoalAcak = [];
+    let jawabanSiswa = {};
+    let soalRagu = {};
+    let indeksSoalAktif = 0;
 
     function sinkronkanIdentitasTingkatSiswa() {
       document.title = `Ujian Online - Portal Siswa ${APP_IDENTITY}`;
@@ -306,19 +318,8 @@ import {
         appId: "1:997454284079:web:1a32e76b15e2b63a6f0dda",
         measurementId: "G-K2PQTC44G6"
       };
-      
-      const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-      const auth = getAuth(app);
-      const firestoreDb = getFirestore(app);
-      window.firestoreDb = firestoreDb;
-    
-    let siswaAktif = null;
-    let ujianAktif = null;
-    let daftarSoalAcak = [];
-    let jawabanSiswa = {};
-    let soalRagu = {};
-    let indeksSoalAktif = 0;
 
+    
     let timerInterval = null;
     let sisaDetik = 0;
     let warningTotal = 3;
