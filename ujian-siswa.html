@@ -729,28 +729,41 @@ import {
       }
     });
 
-    function siapkanSoalAcak(originalListSoal) {
-      const acakSoal = shuffleArray(originalListSoal);
-      return acakSoal.map((s, idx) => {
-        const soalId = s.id || `SOAL_${idx}`;
-        const tipe = s.tipe || "pg";
-        const gambarUrl = bersihkanGambarDirectLink(s.gambarUrl);
+    function shuffleArray(array) {
+  const arr = Array.isArray(array) ? [...array] : [];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
-        if ((tipe === "pg" || tipe === "pg_kompleks") && s.opsi) {
-          const keysOpsi = Object.keys(s.opsi).filter(k => s.opsi[k] && String(s.opsi[k]).trim() !== "");
-          const urutanOpsi = shuffleArray(keysOpsi);
-          return { ...s, id: soalId, tipe, gambarUrl, urutanOpsi };
-        }
+function siapkanSoalAcak(originalListSoal) {
+  const sumberSoal = Array.isArray(originalListSoal) ? originalListSoal : [];
+  const acakSoal = shuffleArray(sumberSoal);
 
-        if (tipe === "mencocokkan" && Array.isArray(s.pasangan)) {
-          const urutanKanan = shuffleArray(s.pasangan.map(p => p.kanan));
-          return { ...s, id: soalId, tipe, gambarUrl, urutanKanan };
-        }
+  return acakSoal.map((s, idx) => {
+    const soalId = s.id || `SOAL_${idx}`;
+    const tipe = s.tipe || "pg";
+    const gambarUrl = bersihkanGambarDirectLink(s.gambarUrl);
 
-        return { ...s, id: soalId, tipe, gambarUrl };
-      });
+    if ((tipe === "pg" || tipe === "pg_kompleks") && s.opsi && typeof s.opsi === "object") {
+      const keysOpsi = Object.keys(s.opsi).filter(
+        (k) => s.opsi[k] !== undefined && s.opsi[k] !== null && String(s.opsi[k]).trim() !== ""
+      );
+      const urutanOpsi = shuffleArray(keysOpsi);
+      return { ...s, id: soalId, tipe, gambarUrl, urutanOpsi };
     }
 
+    if (tipe === "mencocokkan" && Array.isArray(s.pasangan)) {
+      const urutanKanan = shuffleArray(s.pasangan.map((p) => p.kanan));
+      return { ...s, id: soalId, tipe, gambarUrl, urutanKanan };
+    }
+
+    return { ...s, id: soalId, tipe, gambarUrl };
+  });
+}
+    
     function mulaiUjianFull() {
       const docEl = document.documentElement;
       if (docEl.requestFullscreen) {
