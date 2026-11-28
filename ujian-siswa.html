@@ -529,42 +529,34 @@ import {
     }
 
     async function simpanJawabanFirestore(payloadHasil, payloadStatus, opsiStatus = {}) {
-      const fsDocId = getJawabanDocId(siswaAktif.nisn, ujianAktif.id);
-      const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
+  const fsDocId = getJawabanDocId(siswaAktif.nisn, ujianAktif.id);
+  const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
 
-      await Promise.all([
-        setDoc(
-          doc(firestoreDb, "jawaban_siswa", fsDocId),
-          {
-            ...payloadHasil,
-            answers: jawabanSiswa,
-            soalRagu,
-            status: "selesai",
-            ...(opsiStatus.diselesaikanPaksa ? { diselesaikanPaksa: true } : {}),
-            updatedAt: serverTimestamp()
-          },
-          { merge: true }
-        ),
-        setDoc(
-          statusDocRef,
-          {
-            ...payloadStatus,
-            updatedAt: serverTimestamp()
-          },
-          { merge: true }
-        ).catch(() => {})
-      ]);
-    }
+  await setDoc(
+    doc(firestoreDb, "jawaban_siswa", fsDocId),
+    {
+      ...payloadHasil,
+      answers: jawabanSiswa || {},
+      soalRagu: soalRagu || {},
+      status: "selesai",
+      ...(opsiStatus.diselesaikanPaksa ? { diselesaikanPaksa: true } : {}),
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
 
-    function shuffleArray(array) {
-      const arr = [...array];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    }
-
+  await setDoc(
+    statusDocRef,
+    {
+      ...payloadStatus,
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  ).catch((err) => {
+    console.warn("Gagal memperbarui status_peserta:", err);
+  });
+}
+    
     function cekKelasTargetSiswa(targetKelas, kelasSiswa) {
       if (!targetKelas) return true;
       const kSiswa = String(kelasSiswa || "").toLowerCase().trim();
@@ -1208,17 +1200,18 @@ import {
       const waktuJamStr = new Date().toLocaleTimeString("id-ID", { hour12: false });
 
       const payloadHasil = {
-        nisn: siswaAktif.nisn,
-        nama: siswaAktif.nama,
-        kelas: siswaAktif.kelas || "-",
-        ujianId: ujianAktif.id,
-        mapel: ujianAktif.mapel,
-        judul: ujianAktif.judul,
-        nilai: nilaiAkhir,
-        konfirmasiSiswaSelesai: Boolean(opsiStatus.konfirmasiSiswaSelesai),
-        waktuSelesai: waktuSelesaiStr
-      };
-
+  nisn: String(siswaAktif.nisn || ""),
+  nama: String(siswaAktif.nama || "-"),
+  kelas: String(siswaAktif.kelas || "-"),
+  ujianId: String(ujianAktif.id || ""),
+  kodeUjian: String(ujianAktif.id || ""),
+  mapel: String(ujianAktif.mapel || ""),
+  judul: String(ujianAktif.judul || ""),
+  nilai: Number.isFinite(nilaiAkhir) ? nilaiAkhir : 0,
+  konfirmasiSiswaSelesai: Boolean(opsiStatus.konfirmasiSiswaSelesai),
+  waktuSelesai: String(waktuSelesaiStr || "")
+};
+      
       const payloadStatus = {
         status: "selesai",
         nilai: nilaiAkhir,
