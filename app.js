@@ -26,6 +26,11 @@ import {
 // ===================================================
 const TINGKAT_AKTIF = "X"; // Ubah ke "XI" untuk repo Kelas XI, atau "XII" untuk repo Kelas XII
 const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+window.TINGKAT_AKTIF = TINGKAT_AKTIF;
+window.APP_IDENTITY = APP_IDENTITY;
+if (typeof window.syncIdentitasTingkatUI === "function") {
+  window.syncIdentitasTingkatUI();
+}
 const firebaseConfig = {
   apiKey: "AIzaSyB8mf6lZYScBAm9AxuiyNvOfVNbgg8XUM4",
   authDomain: "cbtsmantarx.firebaseapp.com",
