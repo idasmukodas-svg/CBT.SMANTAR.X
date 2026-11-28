@@ -647,6 +647,12 @@ import {
           return;
         }
 
+        const normKelas = (val) =>
+  String(val || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s\-_]+/g, ".")
+    .replace(/^([A-Z]+)\.?0+(\d+)$/, "$1.$2");
         if (!cekKelasTargetSiswa(foundUjian.kelasTarget, foundSiswa.kelas)) {
           alert(`Maaf, ujian ini tidak dijadwalkan untuk kelas Anda (${foundSiswa.kelas || "-"}).`);
           return;
