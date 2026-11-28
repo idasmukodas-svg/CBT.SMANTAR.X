@@ -289,7 +289,7 @@ function isUserAdmin(sessionObj) {
   return role === "admin" || role === "superadmin" || role === "kepsek";
 }
 
-function getKelasDiampuGuru(sessionObj) {
+window.getKelasDiampuGuru = function getKelasDiampuGuru(sessionObj) {
   const globalSession = typeof userSession !== "undefined" ? userSession : null;
   const s = sessionObj || window.userSession || globalSession || {};
 
@@ -301,13 +301,7 @@ function getKelasDiampuGuru(sessionObj) {
     ? detailRaw.flat(Infinity)
     : Object.values(detailRaw || {}).flat(Infinity);
 
-  const kandidatField = [
-    s.kelasDiampu,
-    s.kelasAmpu,
-    s.targetKelas,
-    s.kelasTarget
-  ];
-
+  const kandidatField = [s.kelasDiampu, s.kelasAmpu, s.targetKelas, s.kelasTarget];
   const dariField = kandidatField.flatMap((val) => {
     if (Array.isArray(val)) return val;
     if (typeof val === "string") return val.split(",");
@@ -321,7 +315,15 @@ function getKelasDiampuGuru(sessionObj) {
         .filter(Boolean)
     )
   );
-}
+};
+
+console.log(
+  getKelasDiampuGuru({
+    kelasDiampu: "X.07, X.08 ",
+    detailAmpuan: { Matematika: ["X.07", "X.09"] }
+  })
+);
+
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
   const cleanKelas = String(namaKelas || "").trim();
   if (!cleanKelas) return false;
