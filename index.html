@@ -679,9 +679,9 @@
 
   <!-- MODAL: EDIT UJIAN -->
   <div class="modal fade" id="modalEditUjian" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
-        <form id="formEditUjian">
+        <form id="formEditUjian" class="d-flex flex-column h-100 overflow-hidden">
           <div class="modal-header">
             <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2"></i>Edit Ujian</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -691,6 +691,19 @@
             <div class="mb-3">
               <label class="form-label fw-semibold">Judul Ujian / Materi</label>
               <input type="text" id="editJudulUjian" class="form-control" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold d-block">Target Kelas (Bisa Pilih &gt; 1)</label>
+              <div class="border rounded p-3 bg-light" style="max-height: 170px; overflow-y: auto;">
+                <div class="form-check mb-2">
+                  <input class="form-check-input" type="checkbox" id="checkEditKelasSemua" value="Semua">
+                  <label class="form-check-label fw-bold" for="checkEditKelasSemua">Semua Kelas</label>
+                </div>
+                <hr class="my-2">
+                <div id="containerCheckboxEditKelas">
+                  <!-- Checkbox dinamis rendered by app.js -->
+                </div>
+              </div>
             </div>
             <div class="mb-3">
               <label class="form-label fw-bold">Token Ujian</label>
@@ -898,140 +911,4 @@
               <label class="form-label fw-bold mb-1">Password Sementara</label>
               <input type="password" class="form-control form-control-sm" id="guruPassword" minlength="6" required placeholder="Minimal 6 karakter">
             </div>
-            <div class="mb-2">
-              <label class="form-label fw-bold mb-1">Mata Pelajaran &amp; Target Kelas Ampuan</label>
-              <div class="form-text mt-0 mb-1">Centang mapel, lalu pilih target kelas spesifik untuk mapel tersebut.</div>
-              <div id="containerMappingMapelKelasTambah" class="border p-2 rounded bg-light" style="max-height: 200px; overflow-y: auto;">
-                <small class="text-muted">Memuat daftar mata pelajaran &amp; kelas...</small>
-              </div>
-            </div>
-          </div>
-          <div class="modal-footer bg-white border-top">
-            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-            <button type="submit" id="btnSimpanGuruBaru" class="btn btn-primary btn-sm fw-bold">
-              <i class="bi bi-save me-1"></i>Simpan Akun Guru
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: EDIT AKUN GURU (MAPEL LENGKAP + CHECKBOX TARGET KELAS) -->
-  <div class="modal fade" id="modalEditGuru" tabindex="-1">
-    <div class="modal-dialog modal-dialog-scrollable">
-      <div class="modal-content">
-        <form id="formEditGuru" class="d-flex flex-column h-100 overflow-hidden">
-          <input type="hidden" id="editGuruUid">
-          <div class="modal-header bg-warning">
-            <h5 class="modal-title fw-bold text-dark"><i class="bi bi-pencil-square me-2"></i>Edit Akun Guru</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <div class="mb-2">
-              <label class="form-label fw-semibold mb-1">Nama Lengkap Guru</label>
-              <input type="text" id="editGuruNama" class="form-control form-control-sm" required>
-            </div>
-            <div class="mb-2">
-              <label class="form-label fw-semibold mb-1">Email Login (Read Only)</label>
-              <input type="email" id="editGuruEmail" class="form-control form-control-sm bg-light" readonly>
-            </div>
-            <div class="mb-2">
-              <label class="form-label fw-bold mb-1">Mata Pelajaran &amp; Target Kelas Ampuan</label>
-              <div class="form-text mt-0 mb-1">Centang mapel, lalu pilih target kelas spesifik untuk mapel tersebut.</div>
-              <div id="containerMappingMapelKelasEdit" class="border p-2 rounded bg-light" style="max-height: 200px; overflow-y: auto;">
-                <small class="text-muted">Memuat daftar mata pelajaran &amp; kelas...</small>
-              </div>
-            </div>
-          </div>
-          <div class="modal-footer bg-white border-top">
-            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-            <button type="submit" id="btnSimpanEditGuru" class="btn btn-warning btn-sm fw-bold">
-              <i class="bi bi-check-circle me-1"></i>Simpan Perubahan
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bootstrap 5 Bundle JS -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-  <!-- Sinkronisasi Identitas Tingkat Otomatis (Mengikuti TINGKAT_AKTIF di app.js) -->
-  <script>
-    window.syncIdentitasTingkatUI = function () {
-      const appId = window.APP_IDENTITY || "CBT SMAN 1 TARAJU - KELAS X";
-      const tingkat = window.TINGKAT_AKTIF || "X";
-      document.title = `Dashboard Admin - LMS & ${appId}`;
-      const navBrand = document.getElementById("navbarBrandTitle");
-      if (navBrand) navBrand.textContent = appId;
-      const inputKelas = document.getElementById("inputNamaKelas");
-      if (inputKelas) inputKelas.placeholder = `Nama Kelas (Contoh: ${tingkat}.01)`;
-    };
-  </script>
-
-  <!-- Sinkronisasi Checkbox "Semua Kelas" pada Modal Buat Ujian & Status Sakelar -->
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      window.syncIdentitasTingkatUI?.();
-      const checkKelasSemua = document.getElementById("checkKelasSemua");
-      const containerCheckboxKelas = document.getElementById("containerCheckboxKelas");
-      checkKelasSemua?.addEventListener("change", () => {
-        if (!containerCheckboxKelas) return;
-        containerCheckboxKelas.querySelectorAll("input.check-kelas-item").forEach(cb => {
-          cb.checked = false;
-          cb.disabled = checkKelasSemua.checked;
-        });
-      });
-    });
-
-    window.addEventListener("load", () => {
-      window.syncIdentitasTingkatUI?.();
-      if (typeof window.muatModeUjianAktif === "function") {
-        window.muatModeUjianAktif();
-      }
-    });
-  </script>
-
-  <!-- Sinkronisasi Visibilitas Tombol JSON Khusus Admin (Guru hanya memakai Excel di Kelola Soal) -->
-  <script>
-    (function () {
-      function tentukanRoleSaatIni() {
-        if (typeof window.currentUserRole === "string" && window.currentUserRole.trim()) {
-          return window.currentUserRole.trim().toLowerCase();
-        }
-        const roleEl = document.getElementById("userDisplayName");
-        const teks = (roleEl?.textContent || "").toLowerCase();
-        if (teks.includes("admin") && !teks.includes("guru")) return "admin";
-        if (teks.includes("guru")) return "guru";
-        return null;
-      }
-
-      window.sinkronkanVisibilitasJsonRole = function (roleOverride) {
-        const role = (roleOverride || tentukanRoleSaatIni() || "").toLowerCase();
-        const isGuru = role === "guru";
-        document.querySelectorAll(".admin-only-json").forEach(el => {
-          el.classList.toggle("d-none", isGuru);
-        });
-      };
-
-      document.addEventListener("DOMContentLoaded", () => {
-        window.sinkronkanVisibilitasJsonRole();
-        const target = document.getElementById("userDisplayName");
-        if (target && typeof MutationObserver !== "undefined") {
-          const observer = new MutationObserver(() => window.sinkronkanVisibilitasJsonRole());
-          observer.observe(target, { childList: true, subtree: true, characterData: true });
-        }
-      });
-
-      window.addEventListener("load", () => {
-        window.sinkronkanVisibilitasJsonRole();
-      });
-    })();
-  </script>
-
-  <!-- App JS (Murni Cloud Firestore) -->
-  <script type="module" src="app.js"></script>
-</body>
-</html>
+            <div class="mb-2
