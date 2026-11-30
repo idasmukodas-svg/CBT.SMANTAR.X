@@ -472,38 +472,30 @@ async function simpanSoalFirestore(kodeUjian = "ujian_1", listSoal = [], metaTam
   return normalizedSoal;
 }
 
-async function simpanJawabanFirestore(kodeUjian, nisn, jawabanObj = {}, meta = {}) {
-  const cleanUjian = sanitizeFirestoreId(kodeUjian || "ujian_1");
-  const cleanNisn = sanitizeFirestoreId(nisn);
-  if (!cleanNisn) throw new Error("NISN siswa tidak valid.");
-
-  const docId = `${cleanNisn}_${cleanUjian}`;
-  await setDoc(
-    doc(firestoreDb, "jawaban_siswa", docId),
-    {
-      ujianId: cleanUjian,
-      kodeUjian: cleanUjian,
-      nisn: String(nisn),
-      answers: jawabanObj,
-      updatedAt: serverTimestamp(),
-      ...meta
-    },
-    { merge: true }
-  );
-}
-
 async function ambilSemuaJawabanFirestore(kodeUjian = "") {
   const colRef = collection(firestoreDb, "jawaban_siswa");
   const rows = [];
+  const rawKode = String(kodeUjian || "").trim();
 
-  if (kodeUjian) {
-    const q1 = query(colRef, where("ujianId", "==", kodeUjian));
-    const q2 = query(colRef, where("kodeUjian", "==", kodeUjian));
-    const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
+  if (rawKode) {
+    const cleanKode = sanitizeFirestoreId(rawKode);
+    const kandidatKode = Array.from(new Set([rawKode, cleanKode].filter(Boolean)));
+    const queries = [];
+
+    kandidatKode.forEach((kd) => {
+      queries.push(query(colRef, where("ujianId", "==", kd)));
+      queries.push(query(colRef, where("kodeUjian", "==", kd)));
+    });
+
+    const snaps = await Promise.all(queries.map((qItem) => getDocs(qItem)));
     const mapDocs = new Map();
 
-    snap1.forEach((docSnap) => mapDocs.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() || {}) }));
-    snap2.forEach((docSnap) => mapDocs.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() || {}) }));
+    snaps.forEach((snap) => {
+      snap.forEach((docSnap) => {
+        mapDocs.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() || {}) });
+      });
+    });
+
     mapDocs.forEach((val) => rows.push(val));
     return rows;
   }
