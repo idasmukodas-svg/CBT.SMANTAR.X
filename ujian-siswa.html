@@ -839,6 +839,23 @@
       violationReported = false;
       renderNavigasiSoal();
       tampilkanSoalKe(indeksSoalAktif);
+    const statusDocRef = doc(
+        firestoreDb,
+        "status_peserta",
+        getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn)
+      );
+      await setDoc(
+        statusDocRef,
+        {
+          ujianId: ujianAktif.id,
+          nisn: String(siswaAktif.nisn),
+          nama: siswaAktif.nama || "",
+          kelas: siswaAktif.kelas || "-",
+          status: "mengerjakan",
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      ).catch((err) => console.warn("Gagal sinkron status_peserta:", err));
       startTimer();
 
       isExamActive = true;
@@ -846,50 +863,132 @@
       pasangListenerMonitoringGuru();
     }
 
-    function pasangListenerMonitoringGuru() {
-      if (typeof unsubStatusPeserta === "function") {
-        unsubStatusPeserta();
-        unsubStatusPeserta = null;
-      }
+    window.loadDataMonitoring = async (forceReload = false) => {
+  if (typeof unsubMonitoring === "function") {
+    unsubMonitoring();
+    unsubMonitoring = null;
+  }
 
-      const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
-      unsubStatusPeserta = onSnapshot(statusDocRef, async (snapshot) => {
-        if (!isExamActive || isSubmitting || sedangKumpul) return;
+  const currentSession = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
+  if (currentSession.role === "guru" && window.modeUjianAktif) {
+    terapkanStatusModeUjianUI(true);
+    return [];
+  }
 
-        if (!snapshot.exists()) {
-          isExamActive = false;
-          clearInterval(timerInterval);
-          hapusProgresLokal(ujianAktif.id, siswaAktif.nisn);
-          if (typeof unsubStatusPeserta === "function") {
-            unsubStatusPeserta();
-            unsubStatusPeserta = null;
-          }
-          if (document.exitFullscreen) {
-            document.exitFullscreen().catch(() => {});
-          }
-          alert("Sesi ujian Anda telah direset dari awal oleh Pengawas/Guru. Silakan login kembali.");
-          window.location.reload();
-          return;
-        }
+  nisnTerpilihMonitoring.clear();
+  dataMonitoringPeserta = [];
 
-        const val = snapshot.data() || {};
-        if (val.status === "selesai") {
-          isExamActive = false;
-          clearInterval(timerInterval);
-          alert("Pengawas/Guru telah mengakhiri sesi ujian Anda. Jawaban Anda saat ini otomatis dikumpulkan.");
-          await prosesKumpulJawaban({ diselesaikanPaksa: true });
-        }
-      }, (err) => {
-        console.warn("Listener status peserta terputus:", err);
+  const ujianId = String(document.getElementById("selectUjianMonitoring")?.value || "").trim();
+  const tbody = document.getElementById("tabelMonitoringBody");
+
+  if (!ujianId) {
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Silakan pilih jadwal ujian terlebih dahulu lalu klik Refresh.</td></tr>`;
+    }
+    sinkronkanTombolMassalMonitoring();
+    return [];
+  }
+
+  const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
+  const isGuru = session && session.role === "guru";
+  const ujianTerpilih = (window.daftarUjian || []).find(u => u.id === ujianId || sanitizeFirestoreId(u.id) === sanitizeFirestoreId(ujianId));
+  const kelasAmpuanMapelIni = isGuru
+    ? getKelasAmpuanUntukMapel(session, ujianTerpilih?.mapel || "").map(k => normalisasiNamaKelas(k).toLowerCase())
+    : [];
+
+  const cacheKey = `cbt_monitoring_${sanitizeFirestoreId(ujianId)}`;
+  if (forceReload) {
+    removeSessionCache(cacheKey);
+  }
+
+  const prosesSnapshotMonitoring = (snapshot) => {
+    const rawPeserta = [];
+    snapshot.forEach((docSnap) => {
+      const s = docSnap.data() || {};
+      const nisn = String(s.nisn || docSnap.id.split("__")[1] || docSnap.id.split("_")[0] || "").trim();
+      rawPeserta.push({
+        ...s,
+        nisn
       });
+    });
+
+    writeSessionCache(cacheKey, rawPeserta);
+
+    if (rawPeserta.length === 0) {
+      dataMonitoringPeserta = [];
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Belum ada siswa yang login/mengerjakan ujian ini.</td></tr>`;
+      }
+      sinkronkanTombolMassalMonitoring();
+      return;
     }
 
-    window.addEventListener("pagehide", () => {
-      if (typeof unsubStatusPeserta === "function") {
-        unsubStatusPeserta();
-        unsubStatusPeserta = null;
+    const listPeserta = rawPeserta.filter((s) => {
+      if (isGuru && kelasAmpuanMapelIni.length > 0) {
+        const kelasPeserta = normalisasiNamaKelas(s.kelas || "").toLowerCase();
+        if (!kelasPeserta) return true;
+        return kelasAmpuanMapelIni.includes(kelasPeserta);
       }
+      return true;
     });
+
+    const nisnAktifSet = new Set(listPeserta.map(p => p.nisn));
+    Array.from(nisnTerpilihMonitoring).forEach(n => {
+      if (!nisnAktifSet.has(n)) nisnTerpilihMonitoring.delete(n);
+    });
+
+    dataMonitoringPeserta = listPeserta;
+
+    if (dataMonitoringPeserta.length === 0) {
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Belum ada siswa dari kelas ampu Anda yang mengerjakan ujian ini.</td></tr>`;
+      }
+      sinkronkanTombolMassalMonitoring();
+      return;
+    }
+
+    window.filterTabelMonitoring();
+  };
+
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Memuat data monitoring...</td></tr>`;
+  }
+
+  try {
+    const qMonitoring = query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", ujianId));
+    return await new Promise((resolve) => {
+      let sudahSelesaiPertama = false;
+      unsubMonitoring = onSnapshot(
+        qMonitoring,
+        (snapshot) => {
+          prosesSnapshotMonitoring(snapshot);
+          if (!sudahSelesaiPertama) {
+            sudahSelesaiPertama = true;
+            resolve(dataMonitoringPeserta);
+          }
+        },
+        (err) => {
+          console.error("Listener monitoring Firestore error:", err);
+          if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-3">Gagal memuat data monitoring.</td></tr>`;
+          }
+          sinkronkanTombolMassalMonitoring();
+          if (!sudahSelesaiPertama) {
+            sudahSelesaiPertama = true;
+            resolve([]);
+          }
+        }
+      );
+    });
+  } catch (err) {
+    console.error("Query monitoring Firestore error:", err);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-3">Gagal memuat data monitoring.</td></tr>`;
+    }
+    sinkronkanTombolMassalMonitoring();
+    return [];
+  }
+};
 
     function apakahSoalTerjawab(soal) {
       const jwb = jawabanSiswa[soal.id];
