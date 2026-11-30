@@ -3518,16 +3518,26 @@ window.loadDataMonitoring = async (forceReload = false) => {
 
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   const isGuru = session && session.role === "guru";
-  const ujianTerpilih = (window.daftarUjian || []).find(u => u.id === ujianId);
+  const ujianTerpilih = (window.daftarUjian || []).find(u => String(u.id) === ujianId || String(sanitizeFirestoreId(u.id)) === ujianId);
   const kelasAmpuanMapelIni = isGuru
     ? getKelasAmpuanUntukMapel(session, ujianTerpilih?.mapel || "").map(k => k.toLowerCase())
     : [];
+
+  const kandidatIds = Array.from(new Set([
+    ujianId,
+    sanitizeFirestoreId(ujianId),
+    String(ujianTerpilih?.id || "").trim(),
+    sanitizeFirestoreId(ujianTerpilih?.id || "")
+  ].filter(Boolean)));
 
   const cacheKey = `cbt_monitoring_${sanitizeFirestoreId(ujianId)}`;
   let rawPeserta = null;
 
   if (!forceReload) {
-    rawPeserta = readSessionCache(cacheKey);
+    const cached = readSessionCache(cacheKey);
+    if (Array.isArray(cached) && cached.length > 0) {
+      rawPeserta = cached;
+    }
   }
 
   if (!Array.isArray(rawPeserta)) {
@@ -3536,18 +3546,30 @@ window.loadDataMonitoring = async (forceReload = false) => {
     }
 
     try {
-      const qMonitoring = query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", ujianId));
-      const snapshot = await getDocs(qMonitoring);
-      rawPeserta = [];
-      snapshot.forEach((docSnap) => {
-        const s = docSnap.data() || {};
-        const nisn = String(s.nisn || docSnap.id.split("__")[1] || "").trim();
-        rawPeserta.push({
-          ...s,
-          nisn
+      const snaps = await Promise.all(
+        kandidatIds.map(idCalon =>
+          getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", idCalon)))
+        )
+      );
+
+      const mapDokumen = new Map();
+      snaps.forEach((snapshot) => {
+        snapshot.forEach((docSnap) => {
+          if (!mapDokumen.has(docSnap.id)) {
+            const s = docSnap.data() || {};
+            const nisn = String(s.nisn || docSnap.id.split("__")[1] || "").trim();
+            mapDokumen.set(docSnap.id, {
+              ...s,
+              nisn
+            });
+          }
         });
       });
-      writeSessionCache(cacheKey, rawPeserta);
+
+      rawPeserta = Array.from(mapDokumen.values());
+      if (rawPeserta.length > 0) {
+        writeSessionCache(cacheKey, rawPeserta);
+      }
     } catch (err) {
       console.error("Query monitoring Firestore error:", err);
       if (tbody) {
@@ -3574,7 +3596,7 @@ window.loadDataMonitoring = async (forceReload = false) => {
     }
     return true;
   });
-
+   
   const nisnAktifSet = new Set(listPeserta.map(p => p.nisn));
   Array.from(nisnTerpilihMonitoring).forEach(n => {
     if (!nisnAktifSet.has(n)) nisnTerpilihMonitoring.delete(n);
