@@ -16,24 +16,6 @@ import {
   where,
   getDocs,
   onSnapshot,
-  writeBatch,/* ===================================================
-   APP.JS - LMS & CBT SMAN 1 TARAJU (MURNI CLOUD FIRESTORE)
-   =================================================== */
-
-import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  query,
-  where,
-  getDocs,
-  onSnapshot,
   writeBatch,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -48,9 +30,12 @@ const firebaseConfig = {
   measurementId: "G-K2PQTC44G6"
 };
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestoreDb = getFirestore(app);
+
+window.firebaseApp = app;
+window.firebaseAuth = auth;
 window.firestoreDb = firestoreDb;
 
 const USE_FIRESTORE = true;
@@ -62,6 +47,8 @@ window.modeUjianAktif = false;
 
 let dataMonitoringPeserta = [];
 let nisnTerpilihMonitoring = new Set();
+window.dataMonitoringPeserta = dataMonitoringPeserta;
+window.nisnTerpilihMonitoring = nisnTerpilihMonitoring;
 
 function terapkanStatusModeUjianUI(aktif) {
   window.modeUjianAktif = Boolean(aktif);
@@ -77,7 +64,9 @@ function terapkanStatusModeUjianUI(aktif) {
 
   const badgeMode = document.getElementById("statusBadgeModeUjian");
   if (badgeMode) {
-    badgeMode.textContent = window.modeUjianAktif ? "MODE UJIAN AKTIF (GURU DIKUNCI)" : "MODE NORMAL (GURU AKTIF)";
+    badgeMode.textContent = window.modeUjianAktif
+      ? "MODE UJIAN AKTIF (GURU DIKUNCI)"
+      : "MODE NORMAL (GURU AKTIF)";
     badgeMode.className = window.modeUjianAktif
       ? "badge bg-danger fw-bold"
       : "badge bg-success fw-bold";
@@ -90,9 +79,9 @@ function terapkanStatusModeUjianUI(aktif) {
 
   let bannerGuru = document.getElementById("bannerModeUjianGuru");
   if (isGuru && window.modeUjianAktif) {
-    if (typeof unsubMonitoring === "function") {
-      try { unsubMonitoring(); } catch (e) {}
-      unsubMonitoring = null;
+    if (typeof window.unsubMonitoring === "function") {
+      try { window.unsubMonitoring(); } catch (e) {}
+      window.unsubMonitoring = null;
     }
 
     const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
@@ -131,6 +120,7 @@ function terapkanStatusModeUjianUI(aktif) {
     }
   }
 }
+window.terapkanStatusModeUjianUI = terapkanStatusModeUjianUI;
 
 window.muatModeUjianAktif = async function(forceReload = false) {
   if (!forceReload) {
@@ -243,6 +233,7 @@ function clearMasterCache() {
     }
   });
 }
+window.clearMasterCache = clearMasterCache;
 
 let userSession = null;
 const storedUser =
