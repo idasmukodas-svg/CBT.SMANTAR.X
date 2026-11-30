@@ -56,7 +56,11 @@
 
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import {
       getFirestore,
       doc,
@@ -69,20 +73,44 @@
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
-  apiKey: "AIzaSyB8mf6lZYScBAm9AxuiyNvOfVNbgg8XUM4",
-  authDomain: "cbtsmantarx.firebaseapp.com",
-  projectId: "cbtsmantarx",
-  storageBucket: "cbtsmantarx.firebasestorage.app",
-  messagingSenderId: "997454284079",
-  appId: "1:997454284079:web:1a32e76b15e2b63a6f0dda",
-  measurementId: "G-K2PQTC44G6"
-};
+      apiKey: "AIzaSyB8mf6lZYScBAm9AxuiyNvOfVNbgg8XUM4",
+      authDomain: "cbtsmantarx.firebaseapp.com",
+      projectId: "cbtsmantarx",
+      storageBucket: "cbtsmantarx.firebasestorage.app",
+      messagingSenderId: "997454284079",
+      appId: "1:997454284079:web:1a32e76b15e2b63a6f0dda",
+      measurementId: "G-K2PQTC44G6"
+    };
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const firestoreDb = getFirestore(app);
-window.firestoreDb = firestoreDb;
+    const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const firestoreDb = getFirestore(app);
+    window.firestoreDb = firestoreDb;
 
+    function ambilPasswordDokumen(data) {
+      return String(data?.password ?? data?.sandi ?? data?.kataSandi ?? data?.pass ?? "").trim();
+    }
+
+    async function cariKecocokanAkunFirestore(emailBersih, passwordBersih) {
+      if (!emailBersih || !passwordBersih) return null;
+
+      const namaKoleksi = ["guru", "pengguna"];
+      for (const colName of namaKoleksi) {
+        try {
+          const qSnap = await getDocs(
+            query(collection(firestoreDb, colName), where("email", "==", emailBersih), limit(5))
+          );
+          for (const d of qSnap.docs) {
+            const data = d.data() || {};
+            const pwDb = ambilPasswordDokumen(data);
+            if (pwDb && pwDb === passwordBersih) {
+              return { id: d.id, koleksi: colName, ...data };
+            }
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
 
     async function ambilProfilPengguna(uid, email) {
       const fallbackProfile = { uid, email, role: "guru", mapel: "" };
@@ -90,7 +118,7 @@ window.firestoreDb = firestoreDb;
       try {
         const snapPengguna = await getDoc(doc(firestoreDb, "pengguna", uid));
         if (snapPengguna.exists()) {
-          return { uid, email, ...snapPengguna.data() };
+          return { uid, email, role: "guru", ...snapPengguna.data() };
         }
 
         const qEmail = query(
@@ -100,12 +128,22 @@ window.firestoreDb = firestoreDb;
         );
         const byEmailSnap = await getDocs(qEmail);
         if (!byEmailSnap.empty) {
-          return { uid, email, ...byEmailSnap.docs[0].data() };
+          return { uid, email, role: "guru", ...byEmailSnap.docs[0].data() };
         }
 
         const snapGuru = await getDoc(doc(firestoreDb, "guru", uid));
         if (snapGuru.exists()) {
           return { uid, email, role: "guru", ...snapGuru.data() };
+        }
+
+        const qGuruEmail = query(
+          collection(firestoreDb, "guru"),
+          where("email", "==", email),
+          limit(1)
+        );
+        const byGuruEmailSnap = await getDocs(qGuruEmail);
+        if (!byGuruEmailSnap.empty) {
+          return { uid, email, role: "guru", ...byGuruEmailSnap.docs[0].data() };
         }
       } catch (err) {
         console.warn("Profil Firestore tidak terbaca, menggunakan data Auth:", err);
@@ -117,16 +155,49 @@ window.firestoreDb = firestoreDb;
     document.getElementById("formLogin").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("loginEmail").value.trim().toLowerCase();
-      const password = document.getElementById("loginPassword").value;
+      const password = document.getElementById("loginPassword").value.trim();
       const btn = document.getElementById("btnLogin");
 
       btn.disabled = true;
       btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Memeriksa...`;
 
       try {
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
+        let userCredential;
+        try {
+          userCredential = await signInWithEmailAndPassword(auth, email, password);
+        } catch (authErr) {
+          const bisaAutoDaftar =
+            authErr?.code === "auth/invalid-credential" ||
+            authErr?.code === "auth/wrong-password" ||
+            authErr?.code === "auth/user-not-found";
+
+          const cocokFirestore = bisaAutoDaftar
+            ? await cariKecocokanAkunFirestore(email, password)
+            : null;
+
+          if (!cocokFirestore) {
+            throw authErr;
+          }
+
+          try {
+            userCredential = await createUserWithEmailAndPassword(auth, email, password);
+          } catch (createErr) {
+            if (createErr?.code === "auth/email-already-in-use") {
+              throw authErr;
+            }
+            throw createErr;
+          }
+        }
+
         const user = userCredential.user;
-        const sessionData = await ambilProfilPengguna(user.uid, user.email || email);
+        const profilDb = await ambilProfilPengguna(user.uid, user.email || email);
+        const roleBersih = String(profilDb.role || "guru").trim().toLowerCase() || "guru";
+        const sessionData = {
+          ...profilDb,
+          uid: user.uid,
+          email: user.email || email,
+          role: roleBersih
+        };
 
         const serialized = JSON.stringify(sessionData);
         sessionStorage.setItem("userLoggedIn", serialized);
@@ -144,6 +215,8 @@ window.firestoreDb = firestoreDb;
           error.code === "auth/user-not-found"
         ) {
           pesan = "Email atau password salah! Coba periksa kembali.";
+        } else if (error.code === "auth/weak-password") {
+          pesan = "Password di data guru minimal 6 karakter agar bisa dibuatkan akun otomatis.";
         } else if (error.code === "auth/too-many-requests") {
           pesan = "Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.";
         } else if (error.code === "auth/network-request-failed") {
