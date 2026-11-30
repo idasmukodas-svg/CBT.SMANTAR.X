@@ -3274,13 +3274,18 @@ window.filterTabelMonitoring = () => {
     return cocokStatus && cocokCari;
   });
 
-  if (typeof renderTabelMonitoring === "function") {
-    renderTabelMonitoring(hasilFilter);
-  }
+  window.renderTabelMonitoring(hasilFilter);
 };
 
+window.renderTabelMonitoring = function(filtered = []) {
+  const tbody = document.getElementById("tabelMonitoringBody");
+  if (!tbody) return;
+
+  const ujianId = String(document.getElementById("selectUjianMonitoring")?.value || "").trim();
+  const listFiltered = Array.isArray(filtered) ? filtered : [];
+
   tbody.innerHTML = "";
-  if (filtered.length === 0) {
+  if (listFiltered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Tidak ada peserta yang cocok dengan filter/pencarian.</td></tr>`;
     sinkronkanTombolMassalMonitoring();
     return;
@@ -3288,8 +3293,8 @@ window.filterTabelMonitoring = () => {
 
   const safeUjianId = escapeHtml(ujianId);
 
-  filtered.forEach((s, idx) => {
-    const nisn = s.nisn;
+  listFiltered.forEach((s, idx) => {
+    const nisn = String(s.nisn || "");
     const safeNisn = escapeHtml(nisn);
     const isChecked = nisnTerpilihMonitoring.has(nisn);
 
@@ -3334,160 +3339,6 @@ window.filterTabelMonitoring = () => {
   });
 
   sinkronkanTombolMassalMonitoring();
-};
-
-window.aksiMassalMonitoring = async (mode) => {
-  if (sedangProsesMassalMonitoring) return;
-
-  const ujianId = document.getElementById("selectUjianMonitoring")?.value || "";
-  if (!ujianId) {
-    alert("Pilih jadwal ujian terlebih dahulu!");
-    return;
-  }
-
-  const daftarNisn = Array.from(nisnTerpilihMonitoring);
-  if (daftarNisn.length === 0) {
-    alert("Pilih minimal satu peserta terlebih dahulu!");
-    return;
-  }
-
-  const labelMode = mode === "paksa_selesai" ? "MEMAKSA SELESAI" : "MERESET AWAL";
-  if (!window.confirm(`Yakin ingin ${labelMode} ${daftarNisn.length} peserta terpilih?`)) return;
-
-  sedangProsesMassalMonitoring = true;
-  sinkronkanTombolMassalMonitoring();
-
-  try {
-    const waktuSekarang = new Date().toISOString();
-    const CHUNK_SIZE = 200;
-
-    for (let i = 0; i < daftarNisn.length; i += CHUNK_SIZE) {
-      const chunk = daftarNisn.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(firestoreDb);
-
-      chunk.forEach((nisn) => {
-        const cleanNisn = sanitizeFirestoreId(nisn);
-        if (!cleanNisn) return;
-
-        const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianId, nisn));
-        if (mode === "paksa_selesai") {
-          batch.set(statusDocRef, {
-            ujianId,
-            nisn: String(nisn),
-            status: "selesai",
-            dipaksaSelesaiPada: waktuSekarang,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-        } else if (mode === "reset_awal") {
-          batch.delete(statusDocRef);
-          batch.delete(doc(firestoreDb, "jawaban_siswa", `${cleanNisn}_${sanitizeFirestoreId(ujianId)}`));
-        }
-      });
-
-      await batch.commit();
-    }
-
-    nisnTerpilihMonitoring.clear();
-    const checkAll = document.getElementById("checkSemuaMonitoring");
-    if (checkAll) {
-      checkAll.checked = false;
-      checkAll.indeterminate = false;
-    }
-
-    removeSessionCache(`cbt_monitoring_${sanitizeFirestoreId(ujianId)}`);
-    await window.loadDataMonitoring(true);
-
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        window.alert(`Berhasil memproses ${daftarNisn.length} peserta.`);
-      }, 30);
-    });
-  } catch (err) {
-    console.error("Gagal aksi massal monitoring:", err);
-    window.alert("Gagal memproses aksi massal: " + err.message);
-  } finally {
-    sedangProsesMassalMonitoring = false;
-    sinkronkanTombolMassalMonitoring();
-  }
-};
-
-window.filterOpsiUjianMonitoring = () => {
-  const inputCari = document.getElementById("cariUjianMonitoring");
-  const selectUjian = document.getElementById("selectUjianMonitoring");
-  if (!selectUjian) return;
-
-  const keyword = (inputCari?.value || "").toLowerCase().trim();
-  const prevVal = selectUjian.value;
-  const sumberUjian = Array.isArray(window.daftarUjianMonitoringAktif)
-    ? window.daftarUjianMonitoringAktif
-    : (Array.isArray(window.daftarUjian)
-        ? window.daftarUjian.filter(u => String(u?.status || "").toLowerCase() === "aktif")
-        : []);
-  const seenIds = new Set();
-
-  const ujianValid = sumberUjian
-    .filter(u => {
-      if (!u || !u.id || !(u.judul || u.mapel)) return false;
-      if (String(u.status || "").toLowerCase() !== "aktif") return false;
-      if (seenIds.has(u.id)) return false;
-      seenIds.add(u.id);
-      return true;
-    })
-    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-  const cocok = ujianValid.filter(ujian => {
-    if (!keyword) return true;
-    const kelasStr = normalisasiArrayKelas(ujian.kelasTarget).join(" ");
-    const gabungan = `${ujian.mapel || ""} ${ujian.judul || ""} ${ujian.token || ""} ${kelasStr}`.toLowerCase();
-    return gabungan.includes(keyword);
-  });
-
-  selectUjian.innerHTML = `<option value="">-- Pilih Mata Pelajaran / Ujian Aktif (${cocok.length}) --</option>`;
-  cocok.forEach(ujian => {
-    const opt = document.createElement("option");
-    opt.value = ujian.id;
-    opt.textContent = `${ujian.mapel || "Mapel"} - ${ujian.judul || "Ujian"} (Token: ${ujian.token || "-"})`;
-    selectUjian.appendChild(opt);
-  });
-
-  if (prevVal && cocok.some(u => u.id === prevVal)) {
-    selectUjian.value = prevVal;
-  } else if (!prevVal) {
-    selectUjian.value = "";
-  }
-};
-
-window.loadDaftarUjianMonitoring = () => {
-  const selectUjian = document.getElementById("selectUjianMonitoring");
-  if (!selectUjian) return;
-
-  const prevVal = selectUjian.value;
-  const sumberUjian = Array.isArray(window.daftarUjian) ? window.daftarUjian : [];
-  const ujianAktifSaja = sumberUjian.filter(
-    u => u && u.id && (u.judul || u.mapel) && String(u.status || "").toLowerCase() === "aktif"
-  );
-  window.daftarUjianMonitoringAktif = ujianAktifSaja;
-
-  const validIds = new Set(ujianAktifSaja.map(u => u.id));
-
-  window.filterOpsiUjianMonitoring();
-
-  if (prevVal && validIds.has(prevVal)) {
-    selectUjian.value = prevVal;
-  } else {
-    selectUjian.value = "";
-    if (typeof unsubMonitoring === "function") {
-      unsubMonitoring();
-      unsubMonitoring = null;
-    }
-    nisnTerpilihMonitoring.clear();
-    dataMonitoringPeserta = [];
-    const tbody = document.getElementById("tabelMonitoringBody");
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Silakan pilih jadwal ujian aktif terlebih dahulu di atas.</td></tr>`;
-    }
-    sinkronkanTombolMassalMonitoring();
-  }
 };
 
 window.loadDataMonitoring = async (forceReload = false) => {
@@ -3545,13 +3396,15 @@ window.loadDataMonitoring = async (forceReload = false) => {
     }
 
     try {
-      const snaps = await Promise.all(
-        kandidatIds.map(idCalon =>
-          getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", idCalon)))
-        )
-      );
+      const queries = [];
+      kandidatIds.forEach((idCalon) => {
+        queries.push(getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", idCalon))));
+        queries.push(getDocs(query(collection(firestoreDb, "status_peserta"), where("kodeUjian", "==", idCalon))));
+      });
 
+      const snaps = await Promise.all(queries);
       const mapDokumen = new Map();
+
       snaps.forEach((snapshot) => {
         snapshot.forEach((docSnap) => {
           if (!mapDokumen.has(docSnap.id)) {
@@ -3595,7 +3448,7 @@ window.loadDataMonitoring = async (forceReload = false) => {
     }
     return true;
   });
-   
+
   const nisnAktifSet = new Set(listPeserta.map(p => p.nisn));
   Array.from(nisnTerpilihMonitoring).forEach(n => {
     if (!nisnAktifSet.has(n)) nisnTerpilihMonitoring.delete(n);
