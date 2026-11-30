@@ -915,26 +915,6 @@
       }
     });
 
-    writeSessionCache(cacheKey, rawPeserta);
-
-    if (rawPeserta.length === 0) {
-      dataMonitoringPeserta = [];
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Belum ada siswa yang login/mengerjakan ujian ini.</td></tr>`;
-      }
-      sinkronkanTombolMassalMonitoring();
-      return;
-    }
-
-    const listPeserta = rawPeserta.filter((s) => {
-      if (isGuru && kelasAmpuanMapelIni.length > 0) {
-        const kelasPeserta = normalisasiNamaKelas(s.kelas || "").toLowerCase();
-        if (!kelasPeserta) return true;
-        return kelasAmpuanMapelIni.includes(kelasPeserta);
-      }
-      return true;
-    });
-
     const nisnAktifSet = new Set(listPeserta.map(p => p.nisn));
     Array.from(nisnTerpilihMonitoring).forEach(n => {
       if (!nisnAktifSet.has(n)) nisnTerpilihMonitoring.delete(n);
