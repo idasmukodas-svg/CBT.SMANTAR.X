@@ -3341,6 +3341,85 @@ window.renderTabelMonitoring = function(filtered = []) {
   sinkronkanTombolMassalMonitoring();
 };
 
+window.filterOpsiUjianMonitoring = () => {
+  const inputCari = document.getElementById("cariUjianMonitoring");
+  const selectUjian = document.getElementById("selectUjianMonitoring");
+  if (!selectUjian) return;
+
+  const keyword = (inputCari?.value || "").toLowerCase().trim();
+  const prevVal = selectUjian.value;
+  const sumberUjian = Array.isArray(window.daftarUjianMonitoringAktif)
+    ? window.daftarUjianMonitoringAktif
+    : (Array.isArray(window.daftarUjian)
+        ? window.daftarUjian.filter(u => String(u?.status || "").toLowerCase() === "aktif")
+        : []);
+  const seenIds = new Set();
+
+  const ujianValid = sumberUjian
+    .filter(u => {
+      if (!u || !u.id || !(u.judul || u.mapel)) return false;
+      if (String(u.status || "").toLowerCase() !== "aktif") return false;
+      if (seenIds.has(u.id)) return false;
+      seenIds.add(u.id);
+      return true;
+    })
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const cocok = ujianValid.filter(ujian => {
+    if (!keyword) return true;
+    const kelasStr = normalisasiArrayKelas(ujian.kelasTarget).join(" ");
+    const gabungan = `${ujian.mapel || ""} ${ujian.judul || ""} ${ujian.token || ""} ${kelasStr}`.toLowerCase();
+    return gabungan.includes(keyword);
+  });
+
+  selectUjian.innerHTML = `<option value="">-- Pilih Mata Pelajaran / Ujian Aktif (${cocok.length}) --</option>`;
+  cocok.forEach(ujian => {
+    const opt = document.createElement("option");
+    opt.value = ujian.id;
+    opt.textContent = `${ujian.mapel || "Mapel"} - ${ujian.judul || "Ujian"} (Token: ${ujian.token || "-"})`;
+    selectUjian.appendChild(opt);
+  });
+
+  if (prevVal && cocok.some(u => u.id === prevVal)) {
+    selectUjian.value = prevVal;
+  } else if (!prevVal) {
+    selectUjian.value = "";
+  }
+};
+
+window.loadDaftarUjianMonitoring = () => {
+  const selectUjian = document.getElementById("selectUjianMonitoring");
+  if (!selectUjian) return;
+
+  const prevVal = selectUjian.value;
+  const sumberUjian = Array.isArray(window.daftarUjian) ? window.daftarUjian : [];
+  const ujianAktifSaja = sumberUjian.filter(
+    u => u && u.id && (u.judul || u.mapel) && String(u.status || "").toLowerCase() === "aktif"
+  );
+  window.daftarUjianMonitoringAktif = ujianAktifSaja;
+
+  const validIds = new Set(ujianAktifSaja.map(u => u.id));
+
+  window.filterOpsiUjianMonitoring();
+
+  if (prevVal && validIds.has(prevVal)) {
+    selectUjian.value = prevVal;
+  } else {
+    selectUjian.value = "";
+    if (typeof unsubMonitoring === "function") {
+      unsubMonitoring();
+      unsubMonitoring = null;
+    }
+    nisnTerpilihMonitoring.clear();
+    dataMonitoringPeserta = [];
+    const tbody = document.getElementById("tabelMonitoringBody");
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Silakan pilih jadwal ujian aktif terlebih dahulu di atas.</td></tr>`;
+    }
+    sinkronkanTombolMassalMonitoring();
+  }
+};
+
 window.loadDataMonitoring = async (forceReload = false) => {
   if (typeof unsubMonitoring === "function") {
     unsubMonitoring();
