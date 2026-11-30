@@ -915,21 +915,6 @@
       }
     });
 
-    const nisnAktifSet = new Set(listPeserta.map(p => p.nisn));
-    Array.from(nisnTerpilihMonitoring).forEach(n => {
-      if (!nisnAktifSet.has(n)) nisnTerpilihMonitoring.delete(n);
-    });
-
-    dataMonitoringPeserta = listPeserta;
-
-    if (dataMonitoringPeserta.length === 0) {
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Belum ada siswa dari kelas ampu Anda yang mengerjakan ujian ini.</td></tr>`;
-      }
-      sinkronkanTombolMassalMonitoring();
-      return;
-    }
-
     window.filterTabelMonitoring();
   };
 
