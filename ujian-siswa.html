@@ -304,10 +304,10 @@
     let soalRagu = {};
     let indeksSoalAktif = 0;
 
-    let timerInterval = null;
+   let timerInterval = null;
     let sisaDetik = 0;
     let warningTotal = 3;
-    let isExamActive = true;
+    let isExamActive = false; 
     let sedangKumpul = false;
     let isSubmitting = false;
     let isVerifyingLogin = false;
@@ -863,53 +863,131 @@
       pasangListenerMonitoringGuru();
     }
 
-    window.loadDataMonitoring = async (forceReload = false) => {
-  if (typeof unsubMonitoring === "function") {
-    unsubMonitoring();
-    unsubMonitoring = null;
-  }
+    async function mulaiUjianFull() {
+      const docEl = document.documentElement;
+      if (docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        docEl.webkitRequestFullscreen();
+      }
 
-  const currentSession = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
-  if (currentSession.role === "guru" && window.modeUjianAktif) {
-    terapkanStatusModeUjianUI(true);
-    return [];
-  }
+      document.getElementById("sectionLogin").classList.add("d-none");
+      document.getElementById("sectionUjian").classList.remove("d-none");
 
-  nisnTerpilihMonitoring.clear();
-  dataMonitoringPeserta = [];
+      const navInfo = document.getElementById("siswaNavInfo");
+      navInfo.innerText = `${siswaAktif.nama} (${siswaAktif.kelas || "-"})`;
+      navInfo.classList.remove("d-none");
 
-  const ujianId = String(document.getElementById("selectUjianMonitoring")?.value || "").trim();
-  const tbody = document.getElementById("tabelMonitoringBody");
+      document.getElementById("topbarBrandTitle").innerText = "CBT SMAN 1 TARAJU - Ruang Ujian";
+      document.getElementById("topbarTimerBox").classList.remove("d-none");
 
-  if (!ujianId) {
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Silakan pilih jadwal ujian terlebih dahulu lalu klik Refresh.</td></tr>`;
+      document.getElementById("badgeMapelUjian").innerText = ujianAktif.mapel || "Ujian";
+      document.getElementById("infoJudulUjian").innerText = ujianAktif.judul || "";
+      document.getElementById("infoNamaSiswa").innerText = `NISN: ${siswaAktif.nisn}`;
+
+      const progresTersimpan = muatProgresLokal(ujianAktif.id, siswaAktif.nisn);
+      if (progresTersimpan && progresTersimpan.daftarSoalAcak.length === ujianAktif.soal.length) {
+        const kunciMap = new Map(ujianAktif.soal.map((asli, idx) => [asli.id || `SOAL_${idx}`, asli]));
+        daftarSoalAcak = progresTersimpan.daftarSoalAcak.map((s) => {
+          const asli = kunciMap.get(s.id) || {};
+          return {
+            ...asli,
+            ...s,
+            gambarUrl: bersihkanGambarDirectLink(s.gambarUrl || asli.gambarUrl)
+          };
+        });
+        jawabanSiswa = progresTersimpan.jawabanSiswa || {};
+        soalRagu = progresTersimpan.soalRagu || {};
+        indeksSoalAktif = Math.min(Math.max(0, progresTersimpan.indeksSoalAktif || 0), daftarSoalAcak.length - 1);
+        sisaDetik = (typeof progresTersimpan.sisaDetik === "number" && progresTersimpan.sisaDetik > 0)
+          ? progresTersimpan.sisaDetik
+          : parseInt(ujianAktif.durasi || 60, 10) * 60;
+      } else {
+        jawabanSiswa = {};
+        soalRagu = {};
+        daftarSoalAcak = siapkanSoalAcak(ujianAktif.soal);
+        indeksSoalAktif = 0;
+        sisaDetik = parseInt(ujianAktif.durasi || 60, 10) * 60;
+        simpanProgresLokal();
+      }
+
+      violationReported = false;
+      sedangKumpul = false;
+      isSubmitting = false;
+      renderNavigasiSoal();
+      tampilkanSoalKe(indeksSoalAktif);
+
+      const statusDocRef = doc(
+        firestoreDb,
+        "status_peserta",
+        getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn)
+      );
+      await setDoc(
+        statusDocRef,
+        {
+          ujianId: ujianAktif.id,
+          nisn: String(siswaAktif.nisn),
+          nama: siswaAktif.nama || "",
+          kelas: siswaAktif.kelas || "-",
+          status: "sedang_mengerjakan",
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      ).catch((err) => console.warn("Gagal sinkron status_peserta:", err));
+
+      startTimer();
+      isExamActive = true;
+      pasangSistemKeamanan();
+      pasangListenerMonitoringGuru();
     }
-    sinkronkanTombolMassalMonitoring();
-    return [];
-  }
 
-  const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
-  const isGuru = session && session.role === "guru";
-  const ujianTerpilih = (window.daftarUjian || []).find(u => u.id === ujianId || sanitizeFirestoreId(u.id) === sanitizeFirestoreId(ujianId));
-  const kelasAmpuanMapelIni = isGuru
-    ? getKelasAmpuanUntukMapel(session, ujianTerpilih?.mapel || "").map(k => normalisasiNamaKelas(k).toLowerCase())
-    : [];
+    function pasangListenerMonitoringGuru() {
+      if (typeof unsubStatusPeserta === "function") {
+        unsubStatusPeserta();
+        unsubStatusPeserta = null;
+      }
 
-  const cacheKey = `cbt_monitoring_${sanitizeFirestoreId(ujianId)}`;
-  if (forceReload) {
-    removeSessionCache(cacheKey);
-  }
+      const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
+      unsubStatusPeserta = onSnapshot(statusDocRef, async (snapshot) => {
+        if (!isExamActive || isSubmitting || sedangKumpul) return;
 
-  const prosesSnapshotMonitoring = (snapshot) => {
-    const rawPeserta = [];
-    snapshot.forEach((docSnap) => {
-      const s = docSnap.data() || {};
-      const nisn = String(s.nisn || docSnap.id.split("__")[1] || docSnap.id.split("_")[0] || "").trim();
-      rawPeserta.push({
-        ...s,
-        nisn
+        if (!snapshot.exists()) {
+          isExamActive = false;
+          clearInterval(timerInterval);
+          hapusProgresLokal(ujianAktif.id, siswaAktif.nisn);
+          if (typeof unsubStatusPeserta === "function") {
+            unsubStatusPeserta();
+            unsubStatusPeserta = null;
+          }
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+          alert("Sesi ujian Anda telah direset dari awal oleh Pengawas/Guru. Silakan login kembali.");
+          window.location.reload();
+          return;
+        }
+
+        const val = snapshot.data() || {};
+        if (val.status === "selesai") {
+          isExamActive = false;
+          clearInterval(timerInterval);
+          if (typeof unsubStatusPeserta === "function") {
+            unsubStatusPeserta();
+            unsubStatusPeserta = null;
+          }
+          alert("Pengawas/Guru telah mengakhiri sesi ujian Anda. Jawaban Anda saat ini otomatis dikumpulkan.");
+          await prosesKumpulJawaban({ diselesaikanPaksa: true });
+        }
+      }, (err) => {
+        console.warn("Listener status peserta terputus:", err);
       });
+    }
+
+    window.addEventListener("pagehide", () => {
+      if (typeof unsubStatusPeserta === "function") {
+        unsubStatusPeserta();
+        unsubStatusPeserta = null;
+      }
     });
 
     writeSessionCache(cacheKey, rawPeserta);
