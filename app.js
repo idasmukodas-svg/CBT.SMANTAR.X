@@ -1,4 +1,4 @@
-/* ===================================================
+* 60 * 1000;/* ===================================================
    APP.JS - LMS & CBT SMAN 1 TARAJU (MURNI CLOUD FIRESTORE)
    =================================================== */
 
@@ -30,38 +30,6 @@ const firebaseConfig = {
   measurementId: "G-K2PQTC44G6"
 };
 
-/* ===================================================
-   APP.JS - LMS & CBT SMAN 1 TARAJU (MURNI CLOUD FIRESTORE)
-   =================================================== */
-
-import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  query,
-  where,
-  getDocs,
-  onSnapshot,
-  writeBatch,
-  serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBCWVQE9zWCgGJy_MYp47U4dp-gDsWFRE8",
-  authDomain: "aplikasi-ujian-8e501.firebaseapp.com",
-  projectId: "aplikasi-ujian-8e501",
-  storageBucket: "aplikasi-ujian-8e501.firebasestorage.app",
-  messagingSenderId: "945781407027",
-  appId: "1:945781407027:web:4672d4c894e143c9b05246",
-  measurementId: "G-CBH4C0BVXD"
-};
-
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestoreDb = getFirestore(app);
@@ -69,7 +37,7 @@ window.firestoreDb = firestoreDb;
 
 const USE_FIRESTORE = true;
 window.USE_FIRESTORE = USE_FIRESTORE;
-const CACHE_TTL_MS = 30 * 60 * 1000;
+const CACHE_TTL_MS = 30 
 
 const MODE_UJIAN_STORAGE_KEY = "cbt_mode_ujian_aktif_cache";
 window.modeUjianAktif = false;
