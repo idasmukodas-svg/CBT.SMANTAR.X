@@ -921,32 +921,7 @@
     tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Memuat data monitoring...</td></tr>`;
   }
 
-  try {
-    const qMonitoring = query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", ujianId));
-    return await new Promise((resolve) => {
-      let sudahSelesaiPertama = false;
-      unsubMonitoring = onSnapshot(
-        qMonitoring,
-        (snapshot) => {
-          prosesSnapshotMonitoring(snapshot);
-          if (!sudahSelesaiPertama) {
-            sudahSelesaiPertama = true;
-            resolve(dataMonitoringPeserta);
-          }
-        },
-        (err) => {
-          console.error("Listener monitoring Firestore error:", err);
-          if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-3">Gagal memuat data monitoring.</td></tr>`;
-          }
-          sinkronkanTombolMassalMonitoring();
-          if (!sudahSelesaiPertama) {
-            sudahSelesaiPertama = true;
-            resolve([]);
-          }
-        }
-      );
-    });
+  
   } catch (err) {
     console.error("Query monitoring Firestore error:", err);
     if (tbody) {
