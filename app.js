@@ -1,6 +1,5 @@
 /* ===================================================
-   APP.JS - LMS & CBT MASTER (MURNI CLOUD FIRESTORE)
-   Siap dikloning ke 3 repo (ganti firebaseConfig & identitas per tingkat)
+   APP.JS - LMS & CBT SMAN 1 TARAJU (MURNI CLOUD FIRESTORE)
    =================================================== */
 
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -16,21 +15,11 @@ import {
   query,
   where,
   getDocs,
+  onSnapshot,
   writeBatch,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// ===================================================
-// [KONFIGURASI PER REPO / PER TINGKAT UJIAN]
-// Ganti TINGKAT_AKTIF ("X", "XI", atau "XII") dan firebaseConfig sesuai repo
-// ===================================================
-const TINGKAT_AKTIF = "X"; // Ubah ke "XI" untuk repo Kelas XI, atau "XII" untuk repo Kelas XII
-const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
-window.TINGKAT_AKTIF = TINGKAT_AKTIF;
-window.APP_IDENTITY = APP_IDENTITY;
-if (typeof window.syncIdentitasTingkatUI === "function") {
-  window.syncIdentitasTingkatUI();
-}
 const firebaseConfig = {
   apiKey: "AIzaSyB8mf6lZYScBAm9AxuiyNvOfVNbgg8XUM4",
   authDomain: "cbtsmantarx.firebaseapp.com",
