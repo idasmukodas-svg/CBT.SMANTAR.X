@@ -1,3 +1,4 @@
+/* ===================================================
    APP.JS - LMS & CBT SMAN 1 TARAJU (MURNI CLOUD FIRESTORE)
    =================================================== */
 
@@ -36,16 +37,29 @@ window.firestoreDb = firestoreDb;
 
 const USE_FIRESTORE = true;
 window.USE_FIRESTORE = USE_FIRESTORE;
-const CACHE_TTL_MS = 30 
+const CACHE_TTL_MS = 30000;
 
 const MODE_UJIAN_STORAGE_KEY = "cbt_mode_ujian_aktif_cache";
 window.modeUjianAktif = false;
 
 let dataMonitoringPeserta = [];
 let nisnTerpilihMonitoring = new Set();
+window.dataMonitoringPeserta = dataMonitoringPeserta;
+window.nisnTerpilihMonitoring = nisnTerpilihMonitoring;
 
 function terapkanStatusModeUjianUI(aktif) {
   window.modeUjianAktif = Boolean(aktif);
+
+  const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
+  const isGuru = session.role === "guru";
+  const isAdmin = session.role === "admin" || session.role === "superadmin";
+
+  const toggleAdmin = document.getElementById("toggleModeUjianAktif");
+  if (toggleAdmin) {
+    toggleAdmin.checked = window.modeUjianAktif;
+  }
+}
+window.terapkanStatusModeUjianUI = terapkanStatusModeUjianUI;
 
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   const isGuru = session.role === "guru";
