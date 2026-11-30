@@ -39,13 +39,13 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBCWVQE9zWCgGJy_MYp47U4dp-gDsWFRE8",
-  authDomain: "aplikasi-ujian-8e501.firebaseapp.com",
-  projectId: "aplikasi-ujian-8e501",
-  storageBucket: "aplikasi-ujian-8e501.firebasestorage.app",
-  messagingSenderId: "945781407027",
-  appId: "1:945781407027:web:4672d4c894e143c9b05246",
-  measurementId: "G-CBH4C0BVXD"
+  apiKey: "AIzaSyB8mf6lZYScBAm9AxuiyNvOfVNbgg8XUM4",
+  authDomain: "cbtsmantarx.firebaseapp.com",
+  projectId: "cbtsmantarx",
+  storageBucket: "cbtsmantarx.firebasestorage.app",
+  messagingSenderId: "997454284079",
+  appId: "1:997454284079:web:1a32e76b15e2b63a6f0dda",
+  measurementId: "G-K2PQTC44G6"
 };
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
