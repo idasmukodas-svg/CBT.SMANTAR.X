@@ -871,11 +871,14 @@
         unsubStatusPeserta = null;
       }
 
-      const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
-      unsubStatusPeserta = onSnapshot(statusDocRef, async (snapshot) => {
-        if (!isExamActive || isSubmitting || sedangKumpul) return;
+      if (!ujianAktif || !siswaAktif) return;
 
+      const docId = getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn);
+      const statusDocRef = doc(firestoreDb, "status_peserta", docId);
+
+      unsubStatusPeserta = onSnapshot(statusDocRef, async (snapshot) => {
         if (!snapshot.exists()) {
+          if (!isExamActive || isSubmitting || sedangKumpul) return;
           isExamActive = false;
           clearInterval(timerInterval);
           hapusProgresLokal(ujianAktif.id, siswaAktif.nisn);
@@ -893,17 +896,20 @@
 
         const val = snapshot.data() || {};
         if (val.status === "selesai") {
+          if (sedangKumpul || isSubmitting) return;
           isExamActive = false;
           clearInterval(timerInterval);
           if (typeof unsubStatusPeserta === "function") {
             unsubStatusPeserta();
             unsubStatusPeserta = null;
           }
-          alert("Pengawas/Guru telah mengakhiri sesi ujian Anda. Jawaban Anda saat ini otomatis dikumpulkan.");
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
           await prosesKumpulJawaban({ diselesaikanPaksa: true });
         }
       }, (err) => {
-        console.warn("Listener status peserta terputus:", err);
+        console.error("Listener status peserta error:", err);
       });
     }
 
