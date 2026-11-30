@@ -3233,52 +3233,51 @@ window.togglePilihSatuMonitoring = (nisn, checked) => {
 };
 
 window.filterTabelMonitoring = () => {
-  const tbody = document.getElementById("tabelMonitoringBody");
-  const ujianId = document.getElementById("selectUjianMonitoring")?.value || "";
-  if (!tbody) return;
+  const kataKunci = String(document.getElementById("searchMonitoring")?.value || "")
+    .trim()
+    .toLowerCase();
+  const rawFilterStatus = String(document.getElementById("filterStatusMonitoring")?.value || "")
+    .trim()
+    .toLowerCase();
 
-  if (!ujianId) {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Silakan pilih jadwal ujian terlebih dahulu di atas.</td></tr>`;
-    sinkronkanTombolMassalMonitoring();
-    return;
-  }
-
-  const keyword = (document.getElementById("searchMonitoring")?.value || "").toLowerCase().trim();
-  const statusFilter = (document.getElementById("filterStatusMonitoring")?.value || "").toLowerCase().trim();
-
-  const filtered = dataMonitoringPeserta.filter(item => {
-    const nisn = String(item.nisn || "").toLowerCase();
-    const nama = String(item.nama || "").toLowerCase();
-    const kelas = normalisasiNamaKelas(item.kelas || "").toLowerCase();
-    const statusRaw = String(item.status || "").toLowerCase().trim();
-    const sinyal = String(item.sinyal || item.keterangan || "").toLowerCase();
-
-    const cocokKata = !keyword || (
-      nisn.includes(keyword) ||
-      nama.includes(keyword) ||
-      kelas.includes(keyword) ||
-      statusRaw.includes(keyword) ||
-      sinyal.includes(keyword)
-    );
-
-    let cocokStatus = true;
-    if (statusFilter === "mengerjakan") {
-      cocokStatus = statusRaw === "sedang_mengerjakan" || statusRaw === "mengerjakan" || statusRaw === "aktif";
-    } else if (statusFilter === "pelanggaran") {
-      cocokStatus =
-        statusRaw === "terlempar" ||
-        statusRaw === "pelanggaran" ||
-        statusRaw.includes("terlempar") ||
-        statusRaw.includes("pelanggaran") ||
-        statusRaw.includes("lock") ||
-        sinyal.includes("pelanggaran") ||
-        sinyal.includes("terlempar");
-    } else if (statusFilter === "selesai") {
-      cocokStatus = statusRaw === "selesai";
+  const normalisasiStatus = (st) => {
+    const val = String(st || "").trim().toLowerCase();
+    if (val === "sedang_mengerjakan" || val === "mengerjakan" || val === "aktif") {
+      return "mengerjakan";
     }
+    if (val === "selesai" || val === "sudah_selesai") {
+      return "selesai";
+    }
+    if (val === "terlempar" || val === "pelanggaran") {
+      return "terlempar";
+    }
+    return val;
+  };
 
-    return cocokKata && cocokStatus;
+  const targetStatus = normalisasiStatus(rawFilterStatus);
+  const sumberData = Array.isArray(dataMonitoringPeserta) ? dataMonitoringPeserta : [];
+
+  const hasilFilter = sumberData.filter((p) => {
+    const statusSiswa = normalisasiStatus(p.status || p.statusUjian || "");
+    const cocokStatus = !targetStatus || statusSiswa === targetStatus;
+
+    const teksGabungan = [
+      p.nisn || "",
+      p.nama || "",
+      p.kelas || "",
+      p.status || ""
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    const cocokCari = !kataKunci || teksGabungan.includes(kataKunci);
+    return cocokStatus && cocokCari;
   });
+
+  if (typeof renderTabelMonitoring === "function") {
+    renderTabelMonitoring(hasilFilter);
+  }
+};
 
   tbody.innerHTML = "";
   if (filtered.length === 0) {
