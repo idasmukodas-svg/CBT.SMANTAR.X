@@ -30,6 +30,38 @@ const firebaseConfig = {
   measurementId: "G-K2PQTC44G6"
 };
 
+/* ===================================================
+   APP.JS - LMS & CBT SMAN 1 TARAJU (MURNI CLOUD FIRESTORE)
+   =================================================== */
+
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  onSnapshot,
+  writeBatch,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBCWVQE9zWCgGJy_MYp47U4dp-gDsWFRE8",
+  authDomain: "aplikasi-ujian-8e501.firebaseapp.com",
+  projectId: "aplikasi-ujian-8e501",
+  storageBucket: "aplikasi-ujian-8e501.firebasestorage.app",
+  messagingSenderId: "945781407027",
+  appId: "1:945781407027:web:4672d4c894e143c9b05246",
+  measurementId: "G-CBH4C0BVXD"
+};
+
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestoreDb = getFirestore(app);
@@ -3233,59 +3265,55 @@ window.togglePilihSatuMonitoring = (nisn, checked) => {
 };
 
 window.filterTabelMonitoring = () => {
-  const kataKunci = String(document.getElementById("searchMonitoring")?.value || "")
-    .trim()
-    .toLowerCase();
-  const rawFilterStatus = String(document.getElementById("filterStatusMonitoring")?.value || "")
-    .trim()
-    .toLowerCase();
-
-  const normalisasiStatus = (st) => {
-    const val = String(st || "").trim().toLowerCase();
-    if (val === "sedang_mengerjakan" || val === "mengerjakan" || val === "aktif") {
-      return "mengerjakan";
-    }
-    if (val === "selesai" || val === "sudah_selesai") {
-      return "selesai";
-    }
-    if (val === "terlempar" || val === "pelanggaran") {
-      return "terlempar";
-    }
-    return val;
-  };
-
-  const targetStatus = normalisasiStatus(rawFilterStatus);
-  const sumberData = Array.isArray(dataMonitoringPeserta) ? dataMonitoringPeserta : [];
-
-  const hasilFilter = sumberData.filter((p) => {
-    const statusSiswa = normalisasiStatus(p.status || p.statusUjian || "");
-    const cocokStatus = !targetStatus || statusSiswa === targetStatus;
-
-    const teksGabungan = [
-      p.nisn || "",
-      p.nama || "",
-      p.kelas || "",
-      p.status || ""
-    ]
-      .join(" ")
-      .toLowerCase();
-
-    const cocokCari = !kataKunci || teksGabungan.includes(kataKunci);
-    return cocokStatus && cocokCari;
-  });
-
-  window.renderTabelMonitoring(hasilFilter);
-};
-
-window.renderTabelMonitoring = function(filtered = []) {
   const tbody = document.getElementById("tabelMonitoringBody");
+  const ujianId = document.getElementById("selectUjianMonitoring")?.value || "";
   if (!tbody) return;
 
-  const ujianId = String(document.getElementById("selectUjianMonitoring")?.value || "").trim();
-  const listFiltered = Array.isArray(filtered) ? filtered : [];
+  if (!ujianId) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Silakan pilih jadwal ujian terlebih dahulu di atas.</td></tr>`;
+    sinkronkanTombolMassalMonitoring();
+    return;
+  }
+
+  const keyword = (document.getElementById("searchMonitoring")?.value || "").toLowerCase().trim();
+  const statusFilter = (document.getElementById("filterStatusMonitoring")?.value || "").toLowerCase().trim();
+
+  const filtered = dataMonitoringPeserta.filter(item => {
+    const nisn = String(item.nisn || "").toLowerCase();
+    const nama = String(item.nama || "").toLowerCase();
+    const kelas = normalisasiNamaKelas(item.kelas || "").toLowerCase();
+    const statusRaw = String(item.status || "").toLowerCase().trim();
+    const sinyal = String(item.sinyal || item.keterangan || "").toLowerCase();
+
+    const cocokKata = !keyword || (
+      nisn.includes(keyword) ||
+      nama.includes(keyword) ||
+      kelas.includes(keyword) ||
+      statusRaw.includes(keyword) ||
+      sinyal.includes(keyword)
+    );
+
+    let cocokStatus = true;
+    if (statusFilter === "mengerjakan") {
+      cocokStatus = statusRaw === "sedang_mengerjakan" || statusRaw === "mengerjakan" || statusRaw === "aktif";
+    } else if (statusFilter === "pelanggaran") {
+      cocokStatus =
+        statusRaw === "terlempar" ||
+        statusRaw === "pelanggaran" ||
+        statusRaw.includes("terlempar") ||
+        statusRaw.includes("pelanggaran") ||
+        statusRaw.includes("lock") ||
+        sinyal.includes("pelanggaran") ||
+        sinyal.includes("terlempar");
+    } else if (statusFilter === "selesai") {
+      cocokStatus = statusRaw === "selesai";
+    }
+
+    return cocokKata && cocokStatus;
+  });
 
   tbody.innerHTML = "";
-  if (listFiltered.length === 0) {
+  if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Tidak ada peserta yang cocok dengan filter/pencarian.</td></tr>`;
     sinkronkanTombolMassalMonitoring();
     return;
@@ -3293,8 +3321,8 @@ window.renderTabelMonitoring = function(filtered = []) {
 
   const safeUjianId = escapeHtml(ujianId);
 
-  listFiltered.forEach((s, idx) => {
-    const nisn = String(s.nisn || "");
+  filtered.forEach((s, idx) => {
+    const nisn = s.nisn;
     const safeNisn = escapeHtml(nisn);
     const isChecked = nisnTerpilihMonitoring.has(nisn);
 
@@ -3339,6 +3367,81 @@ window.renderTabelMonitoring = function(filtered = []) {
   });
 
   sinkronkanTombolMassalMonitoring();
+};
+
+window.aksiMassalMonitoring = async (mode) => {
+  if (sedangProsesMassalMonitoring) return;
+
+  const ujianId = document.getElementById("selectUjianMonitoring")?.value || "";
+  if (!ujianId) {
+    alert("Pilih jadwal ujian terlebih dahulu!");
+    return;
+  }
+
+  const daftarNisn = Array.from(nisnTerpilihMonitoring);
+  if (daftarNisn.length === 0) {
+    alert("Pilih minimal satu peserta terlebih dahulu!");
+    return;
+  }
+
+  const labelMode = mode === "paksa_selesai" ? "MEMAKSA SELESAI" : "MERESET AWAL";
+  if (!window.confirm(`Yakin ingin ${labelMode} ${daftarNisn.length} peserta terpilih?`)) return;
+
+  sedangProsesMassalMonitoring = true;
+  sinkronkanTombolMassalMonitoring();
+
+  try {
+    const waktuSekarang = new Date().toISOString();
+    const CHUNK_SIZE = 200;
+
+    for (let i = 0; i < daftarNisn.length; i += CHUNK_SIZE) {
+      const chunk = daftarNisn.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(firestoreDb);
+
+      chunk.forEach((nisn) => {
+        const cleanNisn = sanitizeFirestoreId(nisn);
+        if (!cleanNisn) return;
+
+        const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianId, nisn));
+        if (mode === "paksa_selesai") {
+          batch.set(statusDocRef, {
+            ujianId,
+            nisn: String(nisn),
+            status: "selesai",
+            dipaksaSelesaiPada: waktuSekarang,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } else if (mode === "reset_awal") {
+          batch.delete(statusDocRef);
+          batch.delete(doc(firestoreDb, "jawaban_siswa", `${cleanNisn}_${sanitizeFirestoreId(ujianId)}`));
+        }
+      });
+
+      await batch.commit();
+    }
+
+    nisnTerpilihMonitoring.clear();
+    const checkAll = document.getElementById("checkSemuaMonitoring");
+    if (checkAll) {
+      checkAll.checked = false;
+      checkAll.indeterminate = false;
+    }
+
+    removeSessionCache(`cbt_monitoring_${sanitizeFirestoreId(ujianId)}`);
+    await window.loadDataMonitoring(true);
+
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.alert(`Berhasil memproses ${daftarNisn.length} peserta.`);
+      }, 30);
+    });
+  } catch (err) {
+    console.error("Gagal aksi massal monitoring:", err);
+    window.alert("Gagal memproses aksi massal: " + err.message);
+  } finally {
+    sedangProsesMassalMonitoring = false;
+    sinkronkanTombolMassalMonitoring();
+  }
 };
 
 window.filterOpsiUjianMonitoring = () => {
@@ -3447,26 +3550,16 @@ window.loadDataMonitoring = async (forceReload = false) => {
 
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   const isGuru = session && session.role === "guru";
-  const ujianTerpilih = (window.daftarUjian || []).find(u => String(u.id) === ujianId || String(sanitizeFirestoreId(u.id)) === ujianId);
+  const ujianTerpilih = (window.daftarUjian || []).find(u => u.id === ujianId);
   const kelasAmpuanMapelIni = isGuru
     ? getKelasAmpuanUntukMapel(session, ujianTerpilih?.mapel || "").map(k => k.toLowerCase())
     : [];
-
-  const kandidatIds = Array.from(new Set([
-    ujianId,
-    sanitizeFirestoreId(ujianId),
-    String(ujianTerpilih?.id || "").trim(),
-    sanitizeFirestoreId(ujianTerpilih?.id || "")
-  ].filter(Boolean)));
 
   const cacheKey = `cbt_monitoring_${sanitizeFirestoreId(ujianId)}`;
   let rawPeserta = null;
 
   if (!forceReload) {
-    const cached = readSessionCache(cacheKey);
-    if (Array.isArray(cached) && cached.length > 0) {
-      rawPeserta = cached;
-    }
+    rawPeserta = readSessionCache(cacheKey);
   }
 
   if (!Array.isArray(rawPeserta)) {
@@ -3475,32 +3568,18 @@ window.loadDataMonitoring = async (forceReload = false) => {
     }
 
     try {
-      const queries = [];
-      kandidatIds.forEach((idCalon) => {
-        queries.push(getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", idCalon))));
-        queries.push(getDocs(query(collection(firestoreDb, "status_peserta"), where("kodeUjian", "==", idCalon))));
-      });
-
-      const snaps = await Promise.all(queries);
-      const mapDokumen = new Map();
-
-      snaps.forEach((snapshot) => {
-        snapshot.forEach((docSnap) => {
-          if (!mapDokumen.has(docSnap.id)) {
-            const s = docSnap.data() || {};
-            const nisn = String(s.nisn || docSnap.id.split("__")[1] || "").trim();
-            mapDokumen.set(docSnap.id, {
-              ...s,
-              nisn
-            });
-          }
+      const qMonitoring = query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", ujianId));
+      const snapshot = await getDocs(qMonitoring);
+      rawPeserta = [];
+      snapshot.forEach((docSnap) => {
+        const s = docSnap.data() || {};
+        const nisn = String(s.nisn || docSnap.id.split("__")[1] || "").trim();
+        rawPeserta.push({
+          ...s,
+          nisn
         });
       });
-
-      rawPeserta = Array.from(mapDokumen.values());
-      if (rawPeserta.length > 0) {
-        writeSessionCache(cacheKey, rawPeserta);
-      }
+      writeSessionCache(cacheKey, rawPeserta);
     } catch (err) {
       console.error("Query monitoring Firestore error:", err);
       if (tbody) {
@@ -3950,3 +4029,4 @@ window.picuImportJsonMenu = function (koleksiTarget) {
   document.body.appendChild(inputFile);
   inputFile.click();
 };
+
