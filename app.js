@@ -2573,24 +2573,56 @@ window.openModalTambahSiswa = () => {
 window.hapusUjian = async (id) => {
   if (!confirm("Hapus ujian beserta seluruh soalnya?")) return;
   const cleanId = sanitizeFirestoreId(id);
+  const candidateIds = Array.from(new Set([id, cleanId].filter(Boolean)));
+
   try {
     await Promise.all([
       deleteDoc(doc(firestoreDb, "soal", cleanId)).catch(() => {}),
-      deleteDoc(doc(firestoreDb, "ujian", cleanId))
+      deleteDoc(doc(firestoreDb, "ujian", cleanId)).catch(() => {})
     ]);
 
-    const snapStatus = await getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", id)));
-    if (!snapStatus.empty) {
-      const batch = writeBatch(firestoreDb);
-      snapStatus.forEach(d => batch.delete(d.ref));
+    const batch = writeBatch(firestoreDb);
+    let adaDokumenDihapus = false;
+    const seenRefs = new Set();
+
+    for (const targetUjianId of candidateIds) {
+      const [snapStatus, snapJawaban] = await Promise.all([
+        getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", targetUjianId))),
+        getDocs(query(collection(firestoreDb, "jawaban_siswa"), where("ujianId", "==", targetUjianId))).catch(() => ({ empty: true, forEach: () => {} }))
+      ]);
+
+      snapStatus.forEach((d) => {
+        if (!seenRefs.has(d.ref.path)) {
+          seenRefs.add(d.ref.path);
+          batch.delete(d.ref);
+          adaDokumenDihapus = true;
+        }
+      });
+
+      snapJawaban.forEach((d) => {
+        if (!seenRefs.has(d.ref.path)) {
+          seenRefs.add(d.ref.path);
+          batch.delete(d.ref);
+          adaDokumenDihapus = true;
+        }
+      });
+    }
+
+    if (adaDokumenDihapus) {
       await batch.commit();
     }
 
-    if (document.getElementById("selectUjianMonitoring")?.value === id) {
-      document.getElementById("selectUjianMonitoring").value = "";
-      window.loadDataMonitoring();
+    const selectMon = document.getElementById("selectUjianMonitoring");
+    if (selectMon && candidateIds.includes(selectMon.value)) {
+      selectMon.value = "";
+      if (typeof window.loadDataMonitoring === "function") {
+        window.loadDataMonitoring();
+      }
     }
-    await muatUjianFirestore(true);
+
+    if (typeof muatUjianFirestore === "function") {
+      await muatUjianFirestore(true);
+    }
   } catch (err) {
     alert("Gagal menghapus ujian: " + err.message);
   }
