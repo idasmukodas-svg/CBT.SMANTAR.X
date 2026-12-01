@@ -570,16 +570,17 @@ function apakahUjianSesuaiHakGuru(u, session) {
     const kelasUntukMapel = matchedMapelKey
       ? normalisasiArrayKelas(detail[matchedMapelKey]).map(k => k.toLowerCase())
       : [];
-    if (kelasUntukMapel && kelasUntukMapel.length > 0) {
-      return targetKelas.includes("semua") || targetKelas.some(k => kelasUntukMapel.includes(k));
+    if (kelasUntukMapel.length > 0) {
+      return targetKelas.length === 0 || targetKelas.includes("semua") || targetKelas.some(k => kelasUntukMapel.includes(k));
     }
+    return true;
   }
 
   if (kelasDiampuArray.length > 0) {
-    return targetKelas.includes("semua") || targetKelas.some(k => kelasDiampuArray.includes(k));
+    return targetKelas.length === 0 || targetKelas.includes("semua") || targetKelas.some(k => kelasDiampuArray.includes(k));
   }
 
-  return false;
+  return true;
 }
 
 function ekstrakMappingDariContainer(containerEl) {
