@@ -3921,6 +3921,7 @@ window.importKoleksiJsonFile = async function (koleksi, file) {
   try {
     const parsed = await _bacaJsonFile(file);
     let records = [];
+
     if (Array.isArray(parsed)) {
       records = parsed;
     } else if (parsed && Array.isArray(parsed.data)) {
@@ -3929,6 +3930,35 @@ window.importKoleksiJsonFile = async function (koleksi, file) {
       records = parsed.collections[namaKoleksi];
     } else {
       throw new Error("Struktur isi JSON tidak sesuai untuk koleksi ini.");
+    }
+
+    // Jika impor ke koleksi "soal" dan item memuat array bersarang `daftarSoal`, ratakan butir soalnya
+    if (namaKoleksi === "soal") {
+      const butirSoal = [];
+      for (const item of records) {
+        if (!item || typeof item !== "object") continue;
+        const ujianIndukId = String(item.ujianId || item.kodeUjian || item._docId || item.id || "").trim();
+
+        if (Array.isArray(item.daftarSoal)) {
+          for (const sub of item.daftarSoal) {
+            if (sub && typeof sub === "object" && (sub.id || sub.docId || sub.soalId)) {
+              butirSoal.push({
+                ...sub,
+                id: String(sub.id || sub.docId || sub.soalId).trim(),
+                ujianId: String(sub.ujianId || ujianIndukId).trim()
+              });
+            }
+          }
+        } else if (item.id || item.docId || item.soalId) {
+          butirSoal.push({
+            ...item,
+            id: String(item.id || item.docId || item.soalId).trim()
+          });
+        }
+      }
+      if (butirSoal.length > 0) {
+        records = butirSoal;
+      }
     }
 
     const jumlah = await _tulisRecordsKoleksiBackup(namaKoleksi, records);
