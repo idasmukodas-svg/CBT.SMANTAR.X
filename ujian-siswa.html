@@ -317,6 +317,17 @@
     let unsubStatusPeserta = null;
     let modalKonfirmasiInstance = null;
 
+    let baselineViewport = { width: 0, height: 0 };
+    let focusMonitorInterval = null;
+    let antiCheatExtraAttached = false;
+
+    function hentikanMonitorFokus() {
+      if (focusMonitorInterval) {
+        clearInterval(focusMonitorInterval);
+        focusMonitorInterval = null;
+      }
+    }
+
     function sanitizeFsId(rawId) {
       return String(rawId || "").trim().replace(/[.#$\[\]\/]/g, "_") || "item";
     }
@@ -790,7 +801,7 @@
     async function mulaiUjianFull() {
       const docEl = document.documentElement;
       if (docEl.requestFullscreen) {
-        docEl.requestFullscreen().catch(() => {});
+        await docEl.requestFullscreen().catch(() => {});
       } else if (docEl.webkitRequestFullscreen) {
         docEl.webkitRequestFullscreen();
       }
@@ -861,6 +872,7 @@
 
       startTimer();
       isExamActive = true;
+      catatUkuranAwalViewport();
       pasangSistemKeamanan();
       pasangListenerMonitoringGuru();
     }
@@ -881,6 +893,7 @@
           if (!isExamActive || isSubmitting || sedangKumpul) return;
           isExamActive = false;
           clearInterval(timerInterval);
+          hentikanMonitorFokus();
           hapusProgresLokal(ujianAktif.id, siswaAktif.nisn);
           if (typeof unsubStatusPeserta === "function") {
             unsubStatusPeserta();
@@ -899,6 +912,7 @@
           if (sedangKumpul || isSubmitting) return;
           isExamActive = false;
           clearInterval(timerInterval);
+          hentikanMonitorFokus();
           if (typeof unsubStatusPeserta === "function") {
             unsubStatusPeserta();
             unsubStatusPeserta = null;
@@ -914,6 +928,7 @@
     }
 
     window.addEventListener("pagehide", () => {
+      hentikanMonitorFokus();
       if (typeof unsubStatusPeserta === "function") {
         unsubStatusPeserta();
         unsubStatusPeserta = null;
@@ -1148,34 +1163,117 @@
       }, 1000);
     }
 
+    function catatUkuranAwalViewport() {
+      baselineViewport = {
+        width: window.innerWidth || document.documentElement.clientWidth || 0,
+        height: window.innerHeight || document.documentElement.clientHeight || 0
+      };
+    }
+
+    function terdeteksiSplitScreen() {
+      if (!isExamActive || isSubmitting || sedangKumpul) return false;
+      if (!baselineViewport.width || !baselineViewport.height) {
+        catatUkuranAwalViewport();
+        return false;
+      }
+
+      const lebarSekarang = window.innerWidth || document.documentElement.clientWidth || 0;
+      const tinggiSekarang = window.innerHeight || document.documentElement.clientHeight || 0;
+
+      const rasioLebar = lebarSekarang / baselineViewport.width;
+      const rasioTinggi = tinggiSekarang / baselineViewport.height;
+
+      return rasioLebar < 0.72 || rasioTinggi < 0.72;
+    }
+
+    function pasangProteksiTambahanUjian() {
+      if (antiCheatExtraAttached) return;
+      antiCheatExtraAttached = true;
+
+      catatUkuranAwalViewport();
+
+      ["contextmenu", "copy", "cut", "paste"].forEach((namaEvent) => {
+        document.addEventListener(namaEvent, (ev) => {
+          if (!isExamActive || isSubmitting || sedangKumpul) return;
+          ev.preventDefault();
+        });
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        if (!isExamActive || isSubmitting || sedangKumpul) return;
+
+        const tombol = (ev.key || "").toLowerCase();
+        const kombinasiDevTools =
+          ev.key === "F12" ||
+          (ev.ctrlKey && ev.shiftKey && ["i", "j", "c", "k"].includes(tombol)) ||
+          (ev.metaKey && ev.altKey && ["i", "j", "c"].includes(tombol)) ||
+          (ev.ctrlKey && ["u", "s", "p"].includes(tombol));
+
+        if (kombinasiDevTools) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          handleViolation("Akses Developer Tools / pintasan terlarang terdeteksi!");
+        }
+      }, true);
+
+      window.addEventListener("resize", () => {
+        if (!isExamActive || isSubmitting || sedangKumpul) return;
+        if (terdeteksiSplitScreen()) {
+          handleViolation("Perubahan ukuran layar / Split-Screen terdeteksi!");
+        }
+      });
+
+      hentikanMonitorFokus();
+      focusMonitorInterval = setInterval(() => {
+        if (!isExamActive || isSubmitting || sedangKumpul || violationReported) return;
+        const overlayMuncul = !document.getElementById("warningOverlay")?.classList.contains("d-none");
+        if (overlayMuncul) return;
+
+        if (!document.hasFocus() || document.hidden) {
+          handleViolation("Fokus keluar dari halaman ujian (kemungkinan sidebar AI / ekstensi / aplikasi lain)!");
+        } else if (terdeteksiSplitScreen()) {
+          handleViolation("Perubahan ukuran layar / Split-Screen terdeteksi!");
+        }
+      }, 1500);
+    }
+
     let securityListenersAttached = false;
     function pasangSistemKeamanan() {
+      pasangProteksiTambahanUjian();
       if (securityListenersAttached) return;
       securityListenersAttached = true;
 
-      document.addEventListener("fullscreenchange", handleViolation);
-      document.addEventListener("webkitfullscreenchange", handleViolation);
-      window.addEventListener("blur", handleViolation);
+      document.addEventListener("fullscreenchange", () => handleViolation());
+      document.addEventListener("webkitfullscreenchange", () => handleViolation());
+      window.addEventListener("blur", () => handleViolation("Fokus jendela ujian berpindah!"));
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) handleViolation();
+        if (document.hidden) handleViolation("Anda terdeteksi berpindah tab atau meminimalkan browser!");
       });
     }
 
-    async function handleViolation() {
+    async function handleViolation(alasanPesan = "Anda terdeteksi keluar dari layar penuh / berpindah tab!") {
       if (!isExamActive || isSubmitting || sedangKumpul || violationReported) return;
       const now = Date.now();
       if (now - lastViolationAt < 1200) return;
 
       const isFull = document.fullscreenElement || document.webkitFullscreenElement;
-      if (!isFull || document.hidden) {
+      const isSplit = terdeteksiSplitScreen();
+      const isUnfocused = !document.hasFocus() || document.hidden;
+
+      if (!isFull || isSplit || isUnfocused) {
         lastViolationAt = now;
         warningTotal--;
         document.getElementById("warningCount").innerText = warningTotal;
+        const warningTextEl = document.getElementById("warningText");
+        if (warningTextEl && alasanPesan) {
+          warningTextEl.innerText = alasanPesan;
+        }
 
         if (warningTotal <= 0) {
           violationReported = true;
           isExamActive = false;
           clearInterval(timerInterval);
+          hentikanMonitorFokus();
           if (typeof unsubStatusPeserta === "function") {
             unsubStatusPeserta();
             unsubStatusPeserta = null;
@@ -1299,6 +1397,7 @@
 
         isExamActive = false;
         clearInterval(timerInterval);
+        hentikanMonitorFokus();
         if (typeof unsubStatusPeserta === "function") {
           unsubStatusPeserta();
           unsubStatusPeserta = null;
@@ -1337,9 +1436,12 @@
     window.kembaliKeFullscreen = function() {
       const docEl = document.documentElement;
       if (docEl.requestFullscreen) {
-        docEl.requestFullscreen().catch(() => {});
+        docEl.requestFullscreen().then(() => {
+          catatUkuranAwalViewport();
+        }).catch(() => {});
       } else if (docEl.webkitRequestFullscreen) {
         docEl.webkitRequestFullscreen();
+        setTimeout(catatUkuranAwalViewport, 300);
       }
       document.getElementById("warningOverlay").classList.add("d-none");
     };
